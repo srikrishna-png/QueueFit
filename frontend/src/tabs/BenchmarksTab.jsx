@@ -7,7 +7,7 @@ import { ErrorBanner, KpiCard } from "../components/Shared.jsx";
 
 ChartJS.register(CategoryScale, LinearScale, LogarithmicScale, PointElement, LineElement, Tooltip, Legend);
 
-export default function BenchmarksTab() {
+export default function BenchmarksTab({ dark = true }) {
   const [data, setData] = useState(null);
   const [viewMode, setViewMode] = useState("chartjs");
   const [compR, setCompR] = useState(1000000);
@@ -56,12 +56,16 @@ export default function BenchmarksTab() {
   const binUpperBound = Math.ceil(Math.log2(Math.max(2, Number(compR)))) + 1;
   const linAvg = Math.round(Number(compR) * 0.5);
 
+  const tickColor = dark ? "#94a3b8" : "#475569";
+  const gridColor = dark ? "rgba(148,163,184,0.12)" : "rgba(71,85,105,0.12)";
+  const legendColor = dark ? "#cbd5e1" : "#1e293b";
+
   const callsChart = data && {
     labels: sweepLabels,
     datasets: [
       { label: "Linear Scan", data: data.range_sweep.map((r) => r.linear.true_calls_needed), borderColor: "#f43f5e", backgroundColor: "#f43f5e", tension: 0.2 },
-      { label: "Binary Search", data: data.range_sweep.map((r) => r.binary.calls), borderColor: "#22d3ee", backgroundColor: "#22d3ee", tension: 0.2 },
-      { label: "Exponential + Binary", data: data.range_sweep.map((r) => r.exponential.calls), borderColor: "#a78bfa", backgroundColor: "#a78bfa", tension: 0.2, borderDash: [5, 4] },
+      { label: "Binary Search", data: data.range_sweep.map((r) => r.binary.calls), borderColor: dark ? "#22d3ee" : "#0284c7", backgroundColor: dark ? "#22d3ee" : "#0284c7", tension: 0.2 },
+      { label: "Exponential + Binary", data: data.range_sweep.map((r) => r.exponential.calls), borderColor: dark ? "#a78bfa" : "#7c3aed", backgroundColor: dark ? "#a78bfa" : "#7c3aed", tension: 0.2, borderDash: [5, 4] },
     ],
   };
 
@@ -78,11 +82,10 @@ export default function BenchmarksTab() {
 
       {data?.theorem_note && (
         <div className="card p-4 text-xs text-[var(--text-secondary)] border-cyan-500/30">
-          <strong className="text-cyan-400">Methodology Theorem: </strong>{data.theorem_note}
+          <strong className="text-cyan-600 dark:text-cyan-400">Methodology Theorem: </strong>{data.theorem_note}
         </div>
       )}
 
-      {/* Charts + Export */}
       <div className="card p-5 space-y-3">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <h2 className="text-sm font-bold">Feasibility Checks vs Search Range (M = 50,000)</h2>
@@ -103,10 +106,10 @@ export default function BenchmarksTab() {
               options={{
                 responsive: true,
                 scales: {
-                  y: { type: "logarithmic", grid: { color: "rgba(148,163,184,0.12)" }, ticks: { color: "#94a3b8" } },
-                  x: { grid: { color: "rgba(148,163,184,0.08)" }, ticks: { color: "#94a3b8" } },
+                  y: { type: "logarithmic", grid: { color: gridColor }, ticks: { color: tickColor } },
+                  x: { grid: { color: gridColor }, ticks: { color: tickColor } },
                 },
-                plugins: { legend: { labels: { color: "#cbd5e1" } } },
+                plugins: { legend: { labels: { color: legendColor } } },
               }}
             />
           </div>
@@ -119,10 +122,9 @@ export default function BenchmarksTab() {
         )}
       </div>
 
-      {/* Required Position Matrix */}
       {data && (
         <div className="card p-5 space-y-2.5 overflow-x-auto">
-          <h3 className="text-sm font-bold">Required Benchmark Table (`1% / 50% / 99%`, `R = [1, 50,000]`, 5 Runs Avg)</h3>
+          <h3 className="text-sm font-bold">Required Benchmark Table (1% / 50% / 99%, R = [1, 50,000], 5 Runs Avg)</h3>
           <table className="w-full text-xs min-w-[650px]">
             <thead>
               <tr className="text-left text-[10px] uppercase tracking-wider text-[var(--text-secondary)] border-b border-[var(--border-color)]">
@@ -142,13 +144,13 @@ export default function BenchmarksTab() {
                 <tr key={c.case}>
                   <td className="py-2 pr-2 font-sans font-semibold">{c.case}</td>
                   <td className="py-2 px-2 text-right">{c.true_x_star.toLocaleString()}</td>
-                  <td className="py-2 px-2 text-right text-cyan-400 font-bold">{c.binary.calls}</td>
-                  <td className="py-2 px-2 text-right text-violet-400">{c.exponential.calls}</td>
+                  <td className="py-2 px-2 text-right text-cyan-600 dark:text-cyan-400 font-bold">{c.binary.calls}</td>
+                  <td className="py-2 px-2 text-right text-violet-600 dark:text-violet-400">{c.exponential.calls}</td>
                   <td className="py-2 px-2 text-right">{c.binary.avg_ms}</td>
                   <td className="py-2 px-2 text-right">{c.binary.p95_check_ms}</td>
                   <td className="py-2 px-2 text-right">{c.binary.solves_per_sec}</td>
-                  <td className="py-2 px-2 text-right text-rose-400">{c.linear.true_calls_needed.toLocaleString()}*</td>
-                  <td className="py-2 pl-2 text-right text-emerald-400 font-bold">{c.check_speedup}×</td>
+                  <td className="py-2 px-2 text-right text-rose-500">{c.linear.true_calls_needed.toLocaleString()}*</td>
+                  <td className="py-2 pl-2 text-right text-emerald-600 dark:text-emerald-400 font-bold">{c.check_speedup}×</td>
                 </tr>
               ))}
             </tbody>
@@ -156,7 +158,6 @@ export default function BenchmarksTab() {
         </div>
       )}
 
-      {/* Complexity Playground & Forecast (matching ThresholdFit!) */}
       <div className="card p-5 space-y-3">
         <h3 className="text-sm font-bold">Complexity Playground &amp; Forecast</h3>
         <div className="grid grid-cols-1 md:grid-cols-2 gap-4 text-xs">
@@ -178,18 +179,17 @@ export default function BenchmarksTab() {
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs font-mono">
           <div className="surface-subtle rounded-xl p-3.5 border border-cyan-500/30">
             <div className="text-[10px] text-[var(--text-secondary)] uppercase">Binary Upper Bound (⌈log₂ R⌉ + 1)</div>
-            <div className="text-2xl font-bold text-cyan-400 mt-0.5">{binUpperBound} checks</div>
+            <div className="text-2xl font-bold text-cyan-600 dark:text-cyan-400 mt-0.5">{binUpperBound} checks</div>
             <div className="text-[10px] text-[var(--text-secondary)]">~{(binUpperBound * Number(compM) / 1e6).toFixed(2)}M job-ops scale factor</div>
           </div>
           <div className="surface-subtle rounded-xl p-3.5 border border-rose-500/30">
             <div className="text-[10px] text-[var(--text-secondary)] uppercase">Linear Avg (50% of R)</div>
-            <div className="text-2xl font-bold text-rose-400 mt-0.5">{linAvg.toLocaleString()} checks</div>
+            <div className="text-2xl font-bold text-rose-500 mt-0.5">{linAvg.toLocaleString()} checks</div>
             <div className="text-[10px] text-[var(--text-secondary)]">{Math.round(linAvg / binUpperBound).toLocaleString()}× more evaluations</div>
           </div>
         </div>
       </div>
 
-      {/* Safe Live Mini-Benchmark */}
       <div className="card p-5 space-y-3">
         <h3 className="text-sm font-bold">Run Safe Live Mini-Benchmark</h3>
         <div className="grid grid-cols-2 md:grid-cols-4 gap-3 text-xs">
@@ -213,9 +213,9 @@ export default function BenchmarksTab() {
         </div>
         {miniRes && (
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 text-xs font-mono">
-            <div className="surface-subtle rounded-xl p-3">Binary: <strong className="text-cyan-400">{miniRes.binary.feasible_calls} calls</strong> ({miniRes.binary.total_solve_ms} ms)</div>
-            <div className="surface-subtle rounded-xl p-3">Exponential: <strong className="text-violet-400">{miniRes.exponential.feasible_calls} calls</strong> ({miniRes.exponential.total_solve_ms} ms)</div>
-            <div className="surface-subtle rounded-xl p-3">Linear needed: <strong className="text-rose-400">{miniRes.linear_true_calls.toLocaleString()} calls</strong></div>
+            <div className="surface-subtle rounded-xl p-3">Binary: <strong className="text-cyan-600 dark:text-cyan-400">{miniRes.binary.feasible_calls} calls</strong> ({miniRes.binary.total_solve_ms} ms)</div>
+            <div className="surface-subtle rounded-xl p-3">Exponential: <strong className="text-violet-600 dark:text-violet-400">{miniRes.exponential.feasible_calls} calls</strong> ({miniRes.exponential.total_solve_ms} ms)</div>
+            <div className="surface-subtle rounded-xl p-3">Linear needed: <strong className="text-rose-500">{miniRes.linear_true_calls.toLocaleString()} calls</strong></div>
           </div>
         )}
       </div>

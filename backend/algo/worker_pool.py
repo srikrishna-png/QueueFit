@@ -554,3 +554,50 @@ def solve_worker_pool(
         reason=None,
         total_compute_ms=(time.perf_counter() - t0) * 1000.0,
     )
+
+
+def compare_fifo_vs_lpt(
+    durations: Sequence[int],
+    deadline: int,
+    *,
+    lo: int = 1,
+    hi: int | None = None,
+) -> dict[str, Any] | None:
+    """Compare strict FIFO order against LPT (Longest Processing Time first) scheduling.
+
+    Does NOT alter the primary FIFO answer (required by spec). Shows whether sorting
+    heavy jobs first saves workers when reordering is allowed.
+    """
+    m = len(durations)
+    if m == 0 or m > 5_000 or deadline <= 0:
+        return None
+    if max(durations) > deadline:
+        return {
+            "fifo_workers": None,
+            "lpt_workers": None,
+            "workers_saved": 0,
+            "note": "Single job exceeds deadline T — reordering cannot help.",
+        }
+    eff_hi = hi if (hi is not None and hi >= 1) else m
+    fifo = solve_worker_pool(durations, deadline, lo=lo, hi=eff_hi, include_trace=False, include_schedule=False, include_strip=False)
+    lpt_durs = sorted(durations, reverse=True)
+    lpt = solve_worker_pool(lpt_durs, deadline, lo=lo, hi=eff_hi, include_trace=False, include_schedule=False, include_strip=False)
+    saved = (
+        max(0, (fifo.optimal_workers or 0) - (lpt.optimal_workers or 0))
+        if (fifo.status == "OPTIMAL" and lpt.status == "OPTIMAL")
+        else 0
+    )
+    return {
+        "fifo_workers": fifo.optimal_workers,
+        "fifo_makespan": fifo.makespan,
+        "fifo_util_pct": round(fifo.utilization_pct, 1) if fifo.utilization_pct is not None else None,
+        "lpt_workers": lpt.optimal_workers,
+        "lpt_makespan": lpt.makespan,
+        "lpt_util_pct": round(lpt.utilization_pct, 1) if lpt.utilization_pct is not None else None,
+        "workers_saved": saved,
+        "note": (
+            f"Sorting longest jobs first (LPT) saves {saved} worker(s) compared to strict FIFO!"
+            if saved > 0
+            else "Strict FIFO already matches LPT on this queue."
+        ),
+    }

@@ -44,6 +44,7 @@ export default function OptimizerTab({
   const [presetName, setPresetName] = useState("");
   const [presetCategory, setPresetCategory] = useState("Custom");
   const [presetUnit, setPresetUnit] = useState("min");
+  const [costPerWorkerHr, setCostPerWorkerHr] = useState(25);
   const [notice, setNotice] = useState("");
   const [error, setError] = useState("");
   const [timing, setTiming] = useState("");
@@ -195,10 +196,36 @@ export default function OptimizerTab({
     });
   };
 
+  const handleLoadAndTweak = async () => {
+    if (!activePreset) return;
+    setError("");
+    try {
+      const { data } = await apiFetch(`/api/workloads/${activePreset.workload_id}`);
+      const durs = data.durations || data.durations_preview || [];
+      setDurationsText(durs.join(", "));
+      setLabelsText((data.labels_preview || []).slice(0, durs.length).join(", "));
+      setDeadline(activePreset.deadline);
+      setLo(activePreset.lo ?? "1");
+      setHi(activePreset.hi ?? String(activePreset.job_count || 10));
+      setPresetName(`${activePreset.name} (Copy)`);
+      setPresetCategory(activePreset.category || "Custom");
+      setPresetUnit(activePreset.unit || "min");
+      setMode("manual");
+      setShowSaveForm(true);
+    } catch (err) {
+      setError(err.message);
+    }
+  };
+
   const optChecks = lastResult?.solve?.feasible_calls ?? null;
   const linChecks = lastResult?.linear_compare?.feasible_calls ?? null;
   const linStatus = lastResult?.linear_compare?.status;
   const unit = mode === "preset" && activePreset ? activePreset.unit || "min" : presetUnit;
+  const hoursFactor = unit === "sec" ? 1 / 3600 : unit === "hr" ? 1 : 1 / 60;
+  const batchHours = lastResult ? lastResult.deadline * hoursFactor : 0;
+  const optCost = lastResult?.optimal_workers != null ? lastResult.optimal_workers * Number(costPerWorkerHr || 0) * batchHours : 0;
+  const peakCost = lastResult?.job_count ? lastResult.job_count * Number(costPerWorkerHr || 0) * batchHours : 0;
+  const savedCost = Math.max(0, peakCost - optCost);
 
   return (
     <div className="space-y-4">
@@ -261,6 +288,15 @@ export default function OptimizerTab({
           >
             <BookmarkPlus size={13} /> + Add Preset
           </button>
+          {mode === "preset" && activePreset && (
+            <button
+              type="button"
+              onClick={handleLoadAndTweak}
+              className="inline-flex items-center gap-1 px-3 py-1.5 rounded-xl surface-subtle border border-[var(--border-color)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] text-xs font-semibold"
+            >
+              Clone &amp; Tweak
+            </button>
+          )}
         </div>
 
         <p className="text-xs text-[var(--text-secondary)]">
@@ -525,6 +561,81 @@ export default function OptimizerTab({
           </div>
         </div>
       </div>
+
+      {/* FIFO vs LPT Insight + Worker Cost Savings Card */}
+      {lastResult && (lastResult.lpt_compare || lastResult.status === "OPTIMAL") && (
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-4 text-xs">
+          {lastResult.lpt_compare && (
+            <div className="card p-5 space-y-2">
+              <div className="flex items-center justify-between gap-2">
+                <h3 className="text-sm font-bold">Dispatch Order: FIFO vs. LPT</h3>
+                {lastResult.lpt_compare.workers_saved > 0 && (
+                  <span className="px-2 py-0.5 rounded-full bg-emerald-500/15 text-emerald-600 dark:text-emerald-300 border border-emerald-500/35 text-[10px] font-bold">
+                    Saves {lastResult.lpt_compare.workers_saved} worker(s)
+                  </span>
+                )}
+              </div>
+              <p className="text-[var(--text-secondary)]">{lastResult.lpt_compare.note}</p>
+              <div className="grid grid-cols-2 gap-2.5 font-mono pt-1">
+                <div className="surface-subtle rounded-xl p-3">
+                  <div className="text-[10px] text-[var(--text-secondary)]">Strict FIFO (Spec)</div>
+                  <div className="text-lg font-bold text-indigo-500 dark:text-indigo-400">
+                    {lastResult.lpt_compare.fifo_workers ?? "INF"}
+                  </div>
+                  <div className="text-[10px] text-[var(--text-secondary)]">
+                    util {lastResult.lpt_compare.fifo_util_pct ?? "–"}%
+                  </div>
+                </div>
+                <div className="surface-subtle rounded-xl p-3">
+                  <div className="text-[10px] text-[var(--text-secondary)]">LPT (Longest First)</div>
+                  <div className="text-lg font-bold text-emerald-600 dark:text-emerald-400">
+                    {lastResult.lpt_compare.lpt_workers ?? "INF"}
+                  </div>
+                  <div className="text-[10px] text-[var(--text-secondary)]">
+                    util {lastResult.lpt_compare.lpt_util_pct ?? "–"}%
+                  </div>
+                </div>
+              </div>
+            </div>
+          )}
+
+          {lastResult.status === "OPTIMAL" && (
+            <div className="card p-5 space-y-2">
+              <div className="flex items-center justify-between gap-2">
+                <h3 className="text-sm font-bold">Worker Cost Savings</h3>
+                <label className="inline-flex items-center gap-1 font-mono text-[11px] text-[var(--text-secondary)]">
+                  $
+                  <input
+                    type="number"
+                    min="0"
+                    value={costPerWorkerHr}
+                    onChange={(e) => setCostPerWorkerHr(e.target.value)}
+                    className="w-16 qf-input px-2 py-0.5 text-xs"
+                  />
+                  /hr
+                </label>
+              </div>
+              <p className="text-[var(--text-secondary)]">
+                Compares running <strong>{lastResult.optimal_workers}</strong> optimal workers vs. naive peak (1 worker per job = <strong>{lastResult.job_count}</strong>) over T={lastResult.deadline} {unit}.
+              </p>
+              <div className="grid grid-cols-3 gap-2 font-mono pt-1 text-center">
+                <div className="surface-subtle rounded-xl p-2.5">
+                  <div className="text-[10px] text-[var(--text-secondary)]">Optimal K*</div>
+                  <strong className="text-sm text-cyan-600 dark:text-cyan-400">${optCost.toFixed(2)}</strong>
+                </div>
+                <div className="surface-subtle rounded-xl p-2.5">
+                  <div className="text-[10px] text-[var(--text-secondary)]">Peak (M)</div>
+                  <strong className="text-sm text-[var(--text-secondary)]">${peakCost.toFixed(2)}</strong>
+                </div>
+                <div className="surface-subtle rounded-xl p-2.5 border border-emerald-500/35">
+                  <div className="text-[10px] text-emerald-600 dark:text-emerald-400">Saved</div>
+                  <strong className="text-sm text-emerald-600 dark:text-emerald-400">${savedCost.toFixed(2)}</strong>
+                </div>
+              </div>
+            </div>
+          )}
+        </div>
+      )}
 
       {/* Live Preview Gantt */}
       {lastResult?.schedule && lastResult.schedule.length > 0 && (

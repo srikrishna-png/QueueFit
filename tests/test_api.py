@@ -48,6 +48,17 @@ def test_api_flow_end_to_end():
     )
     assert created.status_code == 200
     wid = created.json()["workload"]["workload_id"]
+    upd = client.put(
+        f"/api/workloads/{wid}",
+        json={"name": "Smoke Preset v2", "durations": [20, 30, 40, 10], "deadline": 50, "lo": 1, "hi": 5},
+    )
+    assert upd.status_code == 200
+    assert upd.json()["workload"]["name"] == "Smoke Preset v2"
+
+    opt_lpt = client.post("/api/optimize", json={"workload_id": wid, "deadline": 50, "persist_run": False})
+    assert opt_lpt.status_code == 200
+    assert "lpt_compare" in opt_lpt.json()
+
     sens = client.post("/api/sensitivity", json={"durations": [20, 30, 40], "base_deadline": 50, "steps": 5})
     assert sens.status_code == 200
     assert len(sens.json()["points"]) >= 3

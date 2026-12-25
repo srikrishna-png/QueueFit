@@ -17,6 +17,11 @@ _MEM_JOBS: dict[str, tuple[list[int], list[str]]] = {}
 _MEM_RUNS: list[dict[str, Any]] = []
 _LRU_JOBS: OrderedDict[tuple[str, str], tuple[list[int], list[str]]] = OrderedDict()
 _LRU_CAP = 12
+_LAST_DB_WARNING: str | None = None
+
+
+def get_storage_warning() -> str | None:
+    return _LAST_DB_WARNING
 
 
 def _now_iso() -> str:
@@ -52,11 +57,20 @@ _seed_memory()
 
 
 def _try_db():
+    global _LAST_DB_WARNING
+    from .config import load_settings
+
+    settings = load_settings()
     try:
         db = get_database()
         ensure_schema(db)
+        _LAST_DB_WARNING = None
         return db
-    except Exception:  # noqa: BLE001
+    except Exception as exc:  # noqa: BLE001
+        if settings.mongodb_uri:
+            _LAST_DB_WARNING = f"MongoDB configured but unreachable — using temporary memory fallback: {str(exc)[:140]}"
+        else:
+            _LAST_DB_WARNING = None
         return None
 
 

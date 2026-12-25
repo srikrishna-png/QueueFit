@@ -13,6 +13,7 @@ from .solver import (
 )
 from .worker_pool import (
     WorkerPoolResult,
+    compare_fifo_vs_lpt,
     simulate_worker_pool,
     solve_worker_pool,
     validate_worker_inputs,
@@ -27,6 +28,7 @@ __all__ = [
     "WorkerPoolResult",
     "binary_search_max",
     "binary_search_min",
+    "compare_fifo_vs_lpt",
     "compute_p95_ms",
     "exponential_search_min",
     "generate_target_worker_workload",

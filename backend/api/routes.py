@@ -13,6 +13,7 @@ from pydantic import BaseModel, Field
 
 from ..algo import (
     EDGE_CASE_PRESETS,
+    compare_fifo_vs_lpt,
     generate_target_worker_workload,
     generate_workload,
     run_all_edge_cases,
@@ -28,6 +29,7 @@ from ..db.repositories import (
     delete_workload,
     get_analytics,
     get_run,
+    get_storage_warning,
     get_workload,
     list_runs,
     list_workloads,
@@ -118,6 +120,7 @@ def health() -> dict[str, Any]:
         "status": "ok",
         "project": "QueueFit (Option 2: Batch-Queue Concurrency Sizing)",
         "storage_mode": "mongo" if db["connected"] else storage_mode,
+        "storage_warning": get_storage_warning(),
         "db": db,
         "workload_count": len(workloads),
         "max_linear_probes": settings.max_linear_probes,
@@ -163,11 +166,14 @@ def optimize(req: OptimizeRequest, response: Response) -> dict[str, Any]:
     payload["name"] = run_name
     payload["workload_id"] = req.workload_id
     payload["db_load_ms"] = round(db_ms, 2)
-    # Include inline inputs + sensitivity curve for instant Worker Timeline rendering (when <= 300 jobs)
+    # Include inline inputs + sensitivity curve + FIFO vs LPT insight (when <= 300 jobs)
     if len(durations) <= 300:
         payload["slider_durations"] = durations
         payload["slider_labels"] = labels or [f"Job #{i + 1}" for i in range(len(durations))]
         payload["sensitivity_points"] = _compute_sensitivity(durations, req.deadline, steps=8)
+    if len(durations) <= 2_000:
+        payload["lpt_compare"] = compare_fifo_vs_lpt(durations, req.deadline, lo=1, hi=req.hi)
+    payload["storage_warning"] = get_storage_warning()
 
     saved_meta = None
     if req.persist_run and res.status in {"OPTIMAL", "INFEASIBLE", "EMPTY_DEMAND"}:
@@ -243,7 +249,7 @@ def what_if(req: WhatIfRequest) -> dict[str, Any]:
 @router.get("/workloads")
 def api_list_workloads() -> dict[str, Any]:
     items, mode = list_workloads()
-    return {"storage_mode": mode, "workloads": items}
+    return {"storage_mode": mode, "storage_warning": get_storage_warning(), "workloads": items}
 
 
 @router.get("/workloads/{workload_id}")
@@ -270,7 +276,30 @@ def api_create_workload(req: SaveWorkloadRequest) -> dict[str, Any]:
         unit=req.unit,
         source="inline",
     )
-    return {"storage_mode": mode, "workload": meta}
+    return {"storage_mode": mode, "storage_warning": get_storage_warning(), "workload": meta}
+
+
+@router.put("/workloads/{workload_id}")
+def api_update_workload(workload_id: str, req: SaveWorkloadRequest) -> dict[str, Any]:
+    existing, _, _ = get_workload(workload_id)
+    if existing is None:
+        raise HTTPException(status_code=404, detail="Workload not found.")
+    if any(d < 0 for d in req.durations):
+        raise HTTPException(status_code=422, detail="Durations cannot be negative.")
+    meta, mode = save_workload(
+        workload_id=workload_id,
+        name=req.name,
+        durations=req.durations,
+        deadline=req.deadline,
+        labels=req.labels,
+        lo=req.lo,
+        hi=req.hi,
+        category=req.category,
+        description=req.description,
+        unit=req.unit,
+        source=existing.get("source", "inline"),
+    )
+    return {"storage_mode": mode, "storage_warning": get_storage_warning(), "workload": meta}
 
 
 @router.post("/workloads/generate")
@@ -353,7 +382,7 @@ async def api_upload_workload(file: UploadFile = File(...), deadline: int = 60, 
         category="Uploaded",
         source="upload",
     )
-    return {"storage_mode": mode, "workload": meta}
+    return {"storage_mode": mode, "storage_warning": get_storage_warning(), "workload": meta}
 
 
 @router.post("/workloads/seed")

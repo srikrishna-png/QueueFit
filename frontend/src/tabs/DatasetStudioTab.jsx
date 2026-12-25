@@ -1,10 +1,11 @@
 import React, { useMemo, useState } from "react";
-import { AlertTriangle, BookmarkPlus, CheckCircle2, Eye, Plus, RefreshCw, Trash2, Upload } from "lucide-react";
+import { AlertTriangle, BookmarkPlus, CheckCircle2, Eye, Pencil, Plus, RefreshCw, Trash2, Upload } from "lucide-react";
 import { apiFetch } from "../api/client.js";
 import { ErrorBanner } from "../components/Shared.jsx";
 import { detectDurationAnomalies } from "../utils/anomaly.js";
 
 export default function DatasetStudioTab({ workloads, onRefreshWorkloads, onOpenWorkload }) {
+  const [editingId, setEditingId] = useState(null);
   const [name, setName] = useState("");
   const [category, setCategory] = useState("Custom");
   const [unit, setUnit] = useState("min");
@@ -30,21 +31,45 @@ export default function DatasetStudioTab({ workloads, onRefreshWorkloads, onOpen
         throw new Error("Enter valid non-negative integer durations separated by commas.");
       }
       const lbls = labelsText.split(",").map((s) => s.trim()).filter(Boolean);
-      const { data } = await apiFetch("/api/workloads", {
-        method: "POST",
-        body: {
-          name: name.trim() || "Custom Preset",
-          category: category.trim() || "Custom",
-          unit,
-          deadline: Number(deadline),
-          durations: durs,
-          labels: lbls.length ? lbls : undefined,
-          description: `Custom preset (${durs.length} jobs, T=${deadline} ${unit}).`,
-        },
-      });
-      setMsg(`Saved preset "${data.workload.name}". It now appears right inside Optimizer!`);
+      const body = {
+        name: name.trim() || "Custom Preset",
+        category: category.trim() || "Custom",
+        unit,
+        deadline: Number(deadline),
+        durations: durs,
+        labels: lbls.length ? lbls : undefined,
+        description: `Custom preset (${durs.length} jobs, T=${deadline} ${unit}).`,
+      };
+      const { data } = editingId
+        ? await apiFetch(`/api/workloads/${editingId}`, { method: "PUT", body })
+        : await apiFetch("/api/workloads", { method: "POST", body });
+      setMsg(
+        editingId
+          ? `Updated preset "${data.workload.name}".`
+          : `Saved preset "${data.workload.name}". It now appears right inside Optimizer!`
+      );
+      setEditingId(null);
       setName("");
+      setLabelsText("");
       onRefreshWorkloads();
+    } catch (err) {
+      setError(err.message);
+    }
+  };
+
+  const handleEdit = async (wl) => {
+    setError("");
+    try {
+      const { data } = await apiFetch(`/api/workloads/${wl.workload_id}`);
+      const durs = data.durations || data.durations_preview || [];
+      setEditingId(wl.workload_id);
+      setName(wl.name);
+      setCategory(wl.category || "Custom");
+      setUnit(wl.unit || "min");
+      setDeadline(wl.deadline);
+      setDurationsText(durs.join(", "));
+      setLabelsText((data.labels_preview || []).slice(0, durs.length).join(", "));
+      window.scrollTo({ top: 0, behavior: "smooth" });
     } catch (err) {
       setError(err.message);
     }
@@ -157,9 +182,15 @@ export default function DatasetStudioTab({ workloads, onRefreshWorkloads, onOpen
           <input value={durationsText} onChange={(e) => setDurationsText(e.target.value)} placeholder="Durations: 25, 40, 15, 50..." className="qf-input px-3 py-2 font-mono sm:col-span-2" />
           <input value={labelsText} onChange={(e) => setLabelsText(e.target.value)} placeholder="Optional Labels (comma-separated)" className="qf-input px-3 py-2" />
           <button type="submit" className="qf-gradient text-white rounded-xl px-4 py-2 font-bold inline-flex items-center justify-center gap-1.5">
-            <Plus size={14} /> Save Preset
+            <Plus size={14} /> {editingId ? "Update Preset" : "Save Preset"}
           </button>
         </div>
+        {editingId && (
+          <div className="text-[11px] text-cyan-600 dark:text-cyan-300 flex items-center gap-2">
+            Editing preset <code>{editingId}</code> ·{" "}
+            <button type="button" onClick={() => { setEditingId(null); setName(""); }} className="underline">Cancel edit</button>
+          </div>
+        )}
       </form>
 
       {/* Synthetic Generator */}
@@ -198,6 +229,9 @@ export default function DatasetStudioTab({ workloads, onRefreshWorkloads, onOpen
                 <div className="text-[11px] font-mono text-[var(--text-secondary)]">
                   {w.job_count.toLocaleString()} jobs · T={w.deadline} {w.unit || "min"} · max={w.max_job} · {w.category}
                 </div>
+              </button>
+              <button type="button" onClick={() => handleEdit(w)} className="p-1.5 text-indigo-400 hover:bg-indigo-500/10 rounded-lg" title="Edit / Tweak Preset">
+                <Pencil size={14} />
               </button>
               <button type="button" onClick={() => handlePreview(w)} className="p-1.5 text-cyan-400 hover:bg-cyan-500/10 rounded-lg" title="Preview & Anomaly Check">
                 <Eye size={14} />

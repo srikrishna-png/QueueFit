@@ -7,7 +7,7 @@ import { StatusPill } from "../components/Shared.jsx";
 
 ChartJS.register(ArcElement, BarElement, CategoryScale, LinearScale, Tooltip, Legend);
 
-export default function HistoryAnalyticsTab({ onReplayRun }) {
+export default function HistoryAnalyticsTab({ onReplayRun, dark = true }) {
   const [range, setRange] = useState("all");
   const [statusFilter, setStatusFilter] = useState("all");
   const [data, setData] = useState(null);
@@ -57,8 +57,16 @@ export default function HistoryAnalyticsTab({ onReplayRun }) {
     datasets: [{ label: "Runs", data: Object.values(buckets), backgroundColor: "#6366f1", borderRadius: 6 }],
   };
 
+  const tickColor = dark ? "#94a3b8" : "#475569";
+  const gridColor = dark ? "rgba(148,163,184,0.12)" : "rgba(71,85,105,0.12)";
+  const legendColor = dark ? "#cbd5e1" : "#1e293b";
+
   return (
     <div className="space-y-4">
+      <div className="hidden print:block pb-3 border-b border-slate-300">
+        <h1 className="text-2xl font-bold">QueueFit — Worker Pool Optimization Report</h1>
+        <p className="text-xs text-slate-600">Option 2: Batch-Queue Concurrency Sizing · Filter: {range} / {statusFilter} · Generated {new Date().toLocaleString()}</p>
+      </div>
       {/* Exact ThresholdFit Filter Bar */}
       <div className="card p-4 flex flex-wrap items-center justify-between gap-3 no-print">
         <div className="flex flex-wrap items-center gap-2">
@@ -105,7 +113,7 @@ export default function HistoryAnalyticsTab({ onReplayRun }) {
         <div className="card p-5 space-y-2">
           <h3 className="text-sm font-bold">Outcome Distribution</h3>
           <div className="max-w-[240px] mx-auto">
-            <Doughnut data={donutData} options={{ plugins: { legend: { position: "bottom", labels: { color: "#cbd5e1" } } } }} />
+            <Doughnut data={donutData} options={{ plugins: { legend: { position: "bottom", labels: { color: legendColor } } } }} />
           </div>
         </div>
         <div className="card p-5 space-y-2">
@@ -115,8 +123,8 @@ export default function HistoryAnalyticsTab({ onReplayRun }) {
             options={{
               responsive: true,
               scales: {
-                y: { beginAtZero: true, ticks: { color: "#94a3b8", precision: 0 }, grid: { color: "rgba(148,163,184,0.12)" } },
-                x: { ticks: { color: "#94a3b8" }, grid: { display: false } },
+                y: { beginAtZero: true, ticks: { color: tickColor, precision: 0 }, grid: { color: gridColor } },
+                x: { ticks: { color: tickColor }, grid: { display: false } },
               },
               plugins: { legend: { display: false } },
             }}

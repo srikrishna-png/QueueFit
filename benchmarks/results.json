@@ -1,0 +1,384 @@
+{
+  "project": "QueueFit (Batch-Queue Concurrency Sizing \u2014 Option 2)",
+  "python_version": "3.14.0",
+  "runs_per_case": 5,
+  "linear_cap": 1500,
+  "m_main": 50000,
+  "theorem_note": "For M independent jobs starting at t = 0, K* <= M always (adding workers beyond M leaves workers idle forever). Accordingly, exact 1% / 50% / 99% positions are benchmarked on [1, 50,000] (x* = 500 / 25,000 / 49,500), while the range sweep spans the full [1, 1,000,000] domain showing Binary Search remains capped at 21 calls.",
+  "position_cases": [
+    {
+      "case": "1%",
+      "m_jobs": 50000,
+      "lo": 1,
+      "hi": 50000,
+      "deadline": 50000,
+      "true_x_star": 500,
+      "pct_of_range": 1.0,
+      "binary": {
+        "status": "OPTIMAL",
+        "optimal": 500,
+        "calls": 17,
+        "avg_ms": 294.055,
+        "p95_check_ms": 39.8256,
+        "avg_check_ms": 17.2855,
+        "solves_per_sec": 3.4
+      },
+      "exponential": {
+        "status": "OPTIMAL",
+        "optimal": 500,
+        "calls": 19,
+        "avg_ms": 134.062,
+        "p95_check_ms": 45.9757,
+        "avg_check_ms": 7.0518,
+        "solves_per_sec": 7.46
+      },
+      "linear": {
+        "status": "OPTIMAL",
+        "optimal": 500,
+        "calls": 500,
+        "avg_ms": 72.263,
+        "p95_check_ms": 0.0407,
+        "avg_check_ms": 0.1437,
+        "solves_per_sec": 13.84,
+        "true_calls_needed": 500,
+        "projected_total_ms": 72.263,
+        "capped": false
+      },
+      "check_speedup": 29.4,
+      "check_reduction_pct": 96.6
+    },
+    {
+      "case": "50%",
+      "m_jobs": 50000,
+      "lo": 1,
+      "hi": 50000,
+      "deadline": 50000,
+      "true_x_star": 25000,
+      "pct_of_range": 50.0,
+      "binary": {
+        "status": "OPTIMAL",
+        "optimal": 25000,
+        "calls": 16,
+        "avg_ms": 84.832,
+        "p95_check_ms": 33.5783,
+        "avg_check_ms": 5.2896,
+        "solves_per_sec": 11.79
+      },
+      "exponential": {
+        "status": "OPTIMAL",
+        "optimal": 25000,
+        "calls": 31,
+        "avg_ms": 183.528,
+        "p95_check_ms": 21.9069,
+        "avg_check_ms": 5.9114,
+        "solves_per_sec": 5.45
+      },
+      "linear": {
+        "status": "CAPPED",
+        "optimal": null,
+        "calls": 1500,
+        "avg_ms": 64.712,
+        "p95_check_ms": 0.0872,
+        "avg_check_ms": 0.0419,
+        "solves_per_sec": 15.45,
+        "true_calls_needed": 25000,
+        "projected_total_ms": 1047.5,
+        "capped": true
+      },
+      "check_speedup": 1562.5,
+      "check_reduction_pct": 99.936
+    },
+    {
+      "case": "99%",
+      "m_jobs": 50000,
+      "lo": 1,
+      "hi": 50000,
+      "deadline": 50000,
+      "true_x_star": 49500,
+      "pct_of_range": 99.0,
+      "binary": {
+        "status": "OPTIMAL",
+        "optimal": 49500,
+        "calls": 17,
+        "avg_ms": 48.269,
+        "p95_check_ms": 5.7587,
+        "avg_check_ms": 2.8334,
+        "solves_per_sec": 20.72
+      },
+      "exponential": {
+        "status": "OPTIMAL",
+        "optimal": 49500,
+        "calls": 32,
+        "avg_ms": 85.344,
+        "p95_check_ms": 9.8326,
+        "avg_check_ms": 2.6596,
+        "solves_per_sec": 11.72
+      },
+      "linear": {
+        "status": "CAPPED",
+        "optimal": null,
+        "calls": 1500,
+        "avg_ms": 133.091,
+        "p95_check_ms": 0.1299,
+        "avg_check_ms": 0.0877,
+        "solves_per_sec": 7.51,
+        "true_calls_needed": 49500,
+        "projected_total_ms": 4341.15,
+        "capped": true
+      },
+      "check_speedup": 2911.8,
+      "check_reduction_pct": 99.9657
+    }
+  ],
+  "range_sweep": [
+    {
+      "range_hi": 100,
+      "target_x_star": 50,
+      "theoretical_max_binary": 8,
+      "binary": {
+        "status": "OPTIMAL",
+        "optimal": 50,
+        "calls": 7,
+        "avg_ms": 58.689,
+        "p95_check_ms": 29.9174,
+        "avg_check_ms": 8.3768,
+        "solves_per_sec": 17.04
+      },
+      "exponential": {
+        "status": "OPTIMAL",
+        "optimal": 50,
+        "calls": 13,
+        "avg_ms": 138.971,
+        "p95_check_ms": 34.856,
+        "avg_check_ms": 10.6823,
+        "solves_per_sec": 7.2
+      },
+      "linear": {
+        "status": "OPTIMAL",
+        "optimal": 50,
+        "calls": 50,
+        "avg_ms": 30.78,
+        "p95_check_ms": 0.0166,
+        "avg_check_ms": 0.6147,
+        "solves_per_sec": 32.49,
+        "true_calls_needed": 50,
+        "projected_total_ms": 30.78,
+        "capped": false
+      },
+      "check_speedup": 7.1
+    },
+    {
+      "range_hi": 1000,
+      "target_x_star": 500,
+      "theoretical_max_binary": 11,
+      "binary": {
+        "status": "OPTIMAL",
+        "optimal": 500,
+        "calls": 10,
+        "avg_ms": 51.926,
+        "p95_check_ms": 29.9732,
+        "avg_check_ms": 5.1865,
+        "solves_per_sec": 19.26
+      },
+      "exponential": {
+        "status": "OPTIMAL",
+        "optimal": 500,
+        "calls": 19,
+        "avg_ms": 140.4,
+        "p95_check_ms": 45.1531,
+        "avg_check_ms": 7.3846,
+        "solves_per_sec": 7.12
+      },
+      "linear": {
+        "status": "OPTIMAL",
+        "optimal": 500,
+        "calls": 500,
+        "avg_ms": 45.651,
+        "p95_check_ms": 0.0426,
+        "avg_check_ms": 0.0905,
+        "solves_per_sec": 21.91,
+        "true_calls_needed": 500,
+        "projected_total_ms": 45.651,
+        "capped": false
+      },
+      "check_speedup": 50.0
+    },
+    {
+      "range_hi": 10000,
+      "target_x_star": 5000,
+      "theoretical_max_binary": 15,
+      "binary": {
+        "status": "OPTIMAL",
+        "optimal": 5000,
+        "calls": 14,
+        "avg_ms": 70.74,
+        "p95_check_ms": 37.197,
+        "avg_check_ms": 5.0461,
+        "solves_per_sec": 14.14
+      },
+      "exponential": {
+        "status": "OPTIMAL",
+        "optimal": 5000,
+        "calls": 27,
+        "avg_ms": 233.312,
+        "p95_check_ms": 34.6008,
+        "avg_check_ms": 8.6362,
+        "solves_per_sec": 4.29
+      },
+      "linear": {
+        "status": "CAPPED",
+        "optimal": null,
+        "calls": 1500,
+        "avg_ms": 77.206,
+        "p95_check_ms": 0.0984,
+        "avg_check_ms": 0.0506,
+        "solves_per_sec": 12.95,
+        "true_calls_needed": 5000,
+        "projected_total_ms": 253.0,
+        "capped": true
+      },
+      "check_speedup": 357.1
+    },
+    {
+      "range_hi": 100000,
+      "target_x_star": 10000,
+      "theoretical_max_binary": 18,
+      "binary": {
+        "status": "OPTIMAL",
+        "optimal": 10000,
+        "calls": 18,
+        "avg_ms": 166.796,
+        "p95_check_ms": 23.6329,
+        "avg_check_ms": 9.2608,
+        "solves_per_sec": 6.0
+      },
+      "exponential": {
+        "status": "OPTIMAL",
+        "optimal": 10000,
+        "calls": 29,
+        "avg_ms": 146.947,
+        "p95_check_ms": 21.4814,
+        "avg_check_ms": 5.064,
+        "solves_per_sec": 6.81
+      },
+      "linear": {
+        "status": "CAPPED",
+        "optimal": null,
+        "calls": 1500,
+        "avg_ms": 59.309,
+        "p95_check_ms": 0.0778,
+        "avg_check_ms": 0.039,
+        "solves_per_sec": 16.86,
+        "true_calls_needed": 10000,
+        "projected_total_ms": 390.0,
+        "capped": true
+      },
+      "check_speedup": 555.6
+    },
+    {
+      "range_hi": 1000000,
+      "target_x_star": 10000,
+      "theoretical_max_binary": 21,
+      "binary": {
+        "status": "OPTIMAL",
+        "optimal": 10000,
+        "calls": 21,
+        "avg_ms": 127.14,
+        "p95_check_ms": 18.2523,
+        "avg_check_ms": 6.0488,
+        "solves_per_sec": 7.87
+      },
+      "exponential": {
+        "status": "OPTIMAL",
+        "optimal": 10000,
+        "calls": 29,
+        "avg_ms": 114.073,
+        "p95_check_ms": 16.2634,
+        "avg_check_ms": 3.9312,
+        "solves_per_sec": 8.77
+      },
+      "linear": {
+        "status": "CAPPED",
+        "optimal": null,
+        "calls": 1500,
+        "avg_ms": 49.298,
+        "p95_check_ms": 0.062,
+        "avg_check_ms": 0.0324,
+        "solves_per_sec": 20.28,
+        "true_calls_needed": 10000,
+        "projected_total_ms": 324.0,
+        "capped": true
+      },
+      "check_speedup": 476.2
+    }
+  ],
+  "item_sweep": [
+    {
+      "m_jobs": 1000,
+      "target_x_star": 500,
+      "binary": {
+        "status": "OPTIMAL",
+        "optimal": 500,
+        "calls": 21,
+        "avg_ms": 1.218,
+        "p95_check_ms": 0.15,
+        "avg_check_ms": 0.0569,
+        "solves_per_sec": 821.26
+      },
+      "exponential": {
+        "status": "OPTIMAL",
+        "optimal": 500,
+        "calls": 19,
+        "avg_ms": 0.667,
+        "p95_check_ms": 0.1454,
+        "avg_check_ms": 0.0347,
+        "solves_per_sec": 1500.33
+      }
+    },
+    {
+      "m_jobs": 10000,
+      "target_x_star": 5000,
+      "binary": {
+        "status": "OPTIMAL",
+        "optimal": 5000,
+        "calls": 21,
+        "avg_ms": 17.982,
+        "p95_check_ms": 2.4094,
+        "avg_check_ms": 0.8531,
+        "solves_per_sec": 55.61
+      },
+      "exponential": {
+        "status": "OPTIMAL",
+        "optimal": 5000,
+        "calls": 27,
+        "avg_ms": 13.636,
+        "p95_check_ms": 1.9272,
+        "avg_check_ms": 0.5033,
+        "solves_per_sec": 73.34
+      }
+    },
+    {
+      "m_jobs": 50000,
+      "target_x_star": 25000,
+      "binary": {
+        "status": "OPTIMAL",
+        "optimal": 25000,
+        "calls": 21,
+        "avg_ms": 133.427,
+        "p95_check_ms": 16.1129,
+        "avg_check_ms": 6.3441,
+        "solves_per_sec": 7.49
+      },
+      "exponential": {
+        "status": "OPTIMAL",
+        "optimal": 25000,
+        "calls": 31,
+        "avg_ms": 126.719,
+        "p95_check_ms": 15.7153,
+        "avg_check_ms": 4.0819,
+        "solves_per_sec": 7.89
+      }
+    }
+  ],
+  "elapsed_sec": 17.57
+}

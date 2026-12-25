@@ -62,7 +62,7 @@ export default function EdgeCasesTab() {
         </div>
         <div className="flex items-center gap-3">
           {summary && (
-            <span className={`text-xs font-bold font-mono px-3 py-1 rounded-full border ${summary.failed === 0 ? "bg-emerald-500/15 text-emerald-400 border-emerald-500/35" : "bg-rose-500/15 text-rose-400 border-rose-500/35"}`}>
+            <span className={`text-xs font-bold font-mono px-3 py-1 rounded-full border ${summary.failed === 0 ? "bg-emerald-500/15 text-emerald-700 dark:text-emerald-400 border-emerald-500/35" : "bg-rose-500/15 text-rose-700 dark:text-rose-400 border-rose-500/35"}`}>
               {summary.passed} / {summary.total} PASSED
             </span>
           )}
@@ -117,11 +117,11 @@ export default function EdgeCasesTab() {
         </div>
         {fuzzRes && (
           <div className="grid grid-cols-2 md:grid-cols-5 gap-2.5 text-xs font-mono">
-            <div className="surface-subtle rounded-xl p-3">Passed<br /><strong className="text-emerald-400 text-base">{fuzzRes.passed}/{fuzzRes.total}</strong></div>
+            <div className="surface-subtle rounded-xl p-3">Passed<br /><strong className="text-emerald-600 dark:text-emerald-400 text-base">{fuzzRes.passed}/{fuzzRes.total}</strong></div>
             <div className="surface-subtle rounded-xl p-3">Non-Mono<br /><strong className="text-base">{fuzzRes.non_monotonic}</strong></div>
-            <div className="surface-subtle rounded-xl p-3">Avg Binary<br /><strong className="text-cyan-400 text-base">{fuzzRes.avg_binary_calls}</strong></div>
-            <div className="surface-subtle rounded-xl p-3">Avg Linear<br /><strong className="text-rose-400 text-base">{fuzzRes.avg_linear_calls}</strong></div>
-            <div className="surface-subtle rounded-xl p-3">Reduction<br /><strong className="text-emerald-400 text-base">{fuzzRes.check_reduction_pct}%</strong></div>
+            <div className="surface-subtle rounded-xl p-3">Avg Binary<br /><strong className="text-cyan-700 dark:text-cyan-400 text-base">{fuzzRes.avg_binary_calls}</strong></div>
+            <div className="surface-subtle rounded-xl p-3">Avg Linear<br /><strong className="text-rose-600 dark:text-rose-400 text-base">{fuzzRes.avg_linear_calls}</strong></div>
+            <div className="surface-subtle rounded-xl p-3">Reduction<br /><strong className="text-emerald-600 dark:text-emerald-400 text-base">{fuzzRes.check_reduction_pct}%</strong></div>
           </div>
         )}
       </div>

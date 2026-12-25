@@ -13,6 +13,34 @@ const RunComparisonTab = lazy(() => import("./tabs/RunComparisonTab.jsx"));
 const HistoryAnalyticsTab = lazy(() => import("./tabs/HistoryAnalyticsTab.jsx"));
 const DocsTab = lazy(() => import("./tabs/DocsTab.jsx"));
 
+class TabErrorBoundary extends React.Component {
+  constructor(props) {
+    super(props);
+    this.state = { error: null };
+  }
+  static getDerivedStateFromError(error) {
+    return { error };
+  }
+  render() {
+    if (this.state.error) {
+      return (
+        <div className="card p-6 space-y-2 border-rose-500/40 text-xs">
+          <div className="font-bold text-sm text-rose-600 dark:text-rose-400">Something went wrong rendering this tab</div>
+          <div className="font-mono text-[var(--text-secondary)]">{this.state.error.message}</div>
+          <button
+            type="button"
+            onClick={() => this.setState({ error: null })}
+            className="px-3 py-1.5 rounded-lg qf-gradient text-white font-bold"
+          >
+            Retry
+          </button>
+        </div>
+      );
+    }
+    return this.props.children;
+  }
+}
+
 export default function App() {
   const [dark, setDark] = useState(true);
   const [collapsed, setCollapsed] = useState(false);
@@ -138,7 +166,8 @@ export default function App() {
               <button type="button" onClick={() => setStorageWarning("")} className="font-bold underline shrink-0">Dismiss</button>
             </div>
           )}
-          <Suspense fallback={<div className="card p-6 text-xs text-[var(--text-secondary)]">Loading…</div>}>
+          <TabErrorBoundary key={activeTab}>
+            <Suspense fallback={<div className="card p-6 text-xs text-[var(--text-secondary)]">Loading…</div>}>
             {activeTab === "optimizer" && (
               <OptimizerTab
                 workloads={workloads}
@@ -177,7 +206,8 @@ export default function App() {
               />
             )}
             {activeTab === "docs" && <DocsTab />}
-          </Suspense>
+            </Suspense>
+          </TabErrorBoundary>
         </main>
       </div>
     </div>

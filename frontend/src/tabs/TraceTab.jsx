@@ -2,6 +2,12 @@ import React, { useEffect, useState } from "react";
 import { Pause, Play, RotateCcw, SkipBack, SkipForward } from "lucide-react";
 import { RangeBar } from "../components/Shared.jsx";
 
+const ALGO_LABELS = {
+  binary_min: "Binary Search (min)",
+  exponential_min: "Exponential + Binary",
+  linear_min: "Linear Scan (Naive)",
+};
+
 export default function TraceTab({ lastResult }) {
   const trace = lastResult?.solve?.trace || [];
   const linTrace = lastResult?.linear_compare?.trace || [];
@@ -101,7 +107,7 @@ export default function TraceTab({ lastResult }) {
             <span className="font-mono font-bold">Step {cur.step} / {trace.length}</span> ·{" "}
             <span>{cur.note}</span>
           </div>
-          <span className={`font-mono font-bold ${cur.feasible ? "text-emerald-400" : "text-rose-400"}`}>
+          <span className={`font-mono font-bold ${cur.feasible ? "text-emerald-600 dark:text-emerald-400" : "text-rose-600 dark:text-rose-400"}`}>
             {cur.feasible ? "TRUE" : "FALSE"} · {cur.check_ms} ms
           </span>
         </div>
@@ -117,10 +123,10 @@ export default function TraceTab({ lastResult }) {
                 key={cell.workers}
                 className={`px-3 py-2 rounded-xl border font-mono text-xs text-center min-w-[54px] ${
                   cell.is_optimal
-                    ? "border-cyan-400 bg-cyan-500/20 text-cyan-300 font-bold ring-1 ring-cyan-400"
+                    ? "border-cyan-500 bg-cyan-500/20 text-cyan-800 dark:text-cyan-300 font-bold ring-1 ring-cyan-400"
                     : cell.feasible
-                    ? "border-emerald-500/30 bg-emerald-500/12 text-emerald-600 dark:text-emerald-300"
-                    : "border-rose-500/30 bg-rose-500/12 text-rose-600 dark:text-rose-300"
+                    ? "border-emerald-500/30 bg-emerald-500/12 text-emerald-700 dark:text-emerald-300"
+                    : "border-rose-500/30 bg-rose-500/12 text-rose-700 dark:text-rose-300"
                 }`}
               >
                 <div>K={cell.workers}</div>
@@ -134,8 +140,8 @@ export default function TraceTab({ lastResult }) {
       {/* Side-by-Side Race Summary */}
       <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
         <div className="card p-5 space-y-2.5">
-          <h3 className="text-sm font-bold text-cyan-400">
-            {lastResult.solve.algorithm === "exponential_min" ? "Exponential + Binary" : lastResult.solve.algorithm} ({trace.length} checks)
+          <h3 className="text-sm font-bold text-cyan-700 dark:text-cyan-400">
+            {ALGO_LABELS[lastResult.solve.algorithm] || lastResult.solve.algorithm} ({trace.length} checks)
           </h3>
           <div className="max-h-72 overflow-y-auto divide-y divide-[var(--border-color)]/50 text-xs font-mono">
             {trace.map((st, idx) => (
@@ -148,14 +154,14 @@ export default function TraceTab({ lastResult }) {
                 }`}
               >
                 <span>#{st.step} [{st.lo},{st.hi}] mid={st.mid}</span>
-                <span className={st.feasible ? "text-emerald-400" : "text-rose-400"}>{st.feasible ? "T" : "F"}</span>
+                <span className={st.feasible ? "text-emerald-600 dark:text-emerald-400 font-bold" : "text-rose-600 dark:text-rose-400 font-bold"}>{st.feasible ? "T" : "F"}</span>
               </button>
             ))}
           </div>
         </div>
 
         <div className="card p-5 space-y-2.5">
-          <h3 className="text-sm font-bold text-rose-400">
+          <h3 className="text-sm font-bold text-rose-600 dark:text-rose-400">
             Linear Scan Baseline ({lastResult.linear_compare ? `${lastResult.linear_compare.feasible_calls} checks` : "skipped"})
           </h3>
           {lastResult.linear_compare ? (
@@ -163,7 +169,7 @@ export default function TraceTab({ lastResult }) {
               {linTrace.map((st) => (
                 <div key={st.step} className="py-2 px-2 flex items-center justify-between">
                   <span>#{st.step} K={st.mid}</span>
-                  <span className={st.feasible ? "text-emerald-400" : "text-rose-400"}>{st.feasible ? "T" : "F"}</span>
+                  <span className={st.feasible ? "text-emerald-600 dark:text-emerald-400 font-bold" : "text-rose-600 dark:text-rose-400 font-bold"}>{st.feasible ? "T" : "F"}</span>
                 </div>
               ))}
               {lastResult.linear_compare.trace_truncated && (

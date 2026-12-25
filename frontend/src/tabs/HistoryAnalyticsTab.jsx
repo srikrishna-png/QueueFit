@@ -3,7 +3,7 @@ import { ArcElement, BarElement, CategoryScale, Chart as ChartJS, Legend, Linear
 import { Bar, Doughnut } from "react-chartjs-2";
 import { Download, Play, Printer, Trash2 } from "lucide-react";
 import { apiFetch } from "../api/client.js";
-import { StatusPill } from "../components/Shared.jsx";
+import { ErrorBanner, StatusPill } from "../components/Shared.jsx";
 
 ChartJS.register(ArcElement, BarElement, CategoryScale, LinearScale, Tooltip, Legend);
 
@@ -11,11 +11,13 @@ export default function HistoryAnalyticsTab({ onReplayRun, dark = true }) {
   const [range, setRange] = useState("all");
   const [statusFilter, setStatusFilter] = useState("all");
   const [data, setData] = useState(null);
+  const [error, setError] = useState("");
 
   const load = () => {
+    setError("");
     apiFetch(`/api/analytics?range=${range}&status=${statusFilter}`)
       .then(({ data: d }) => setData(d))
-      .catch(() => {});
+      .catch((e) => setError(e.message));
   };
 
   useEffect(() => {
@@ -24,17 +26,23 @@ export default function HistoryAnalyticsTab({ onReplayRun, dark = true }) {
   }, [range, statusFilter]);
 
   const handleReplay = async (rid) => {
+    setError("");
     try {
       const { data: full } = await apiFetch(`/api/runs/${rid}`);
       if (full?.result) onReplayRun(full.result);
-    } catch {
-      /* ignore */
+    } catch (e) {
+      setError(e.message);
     }
   };
 
   const handleDelete = async (rid) => {
-    await apiFetch(`/api/runs/${rid}`, { method: "DELETE" });
-    load();
+    setError("");
+    try {
+      await apiFetch(`/api/runs/${rid}`, { method: "DELETE" });
+      load();
+    } catch (e) {
+      setError(e.message);
+    }
   };
 
   const outcomes = data?.outcomes || {};
@@ -63,6 +71,7 @@ export default function HistoryAnalyticsTab({ onReplayRun, dark = true }) {
 
   return (
     <div className="space-y-4">
+      <ErrorBanner message={error} onDismiss={() => setError("")} />
       <div className="hidden print:block pb-3 border-b border-slate-300">
         <h1 className="text-2xl font-bold">QueueFit — Worker Pool Optimization Report</h1>
         <p className="text-xs text-slate-600">Option 2: Batch-Queue Concurrency Sizing · Filter: {range} / {statusFilter} · Generated {new Date().toLocaleString()}</p>
@@ -135,38 +144,38 @@ export default function HistoryAnalyticsTab({ onReplayRun, dark = true }) {
       {/* Audit Log + Replay + Exports */}
       <div className="card p-5 overflow-x-auto space-y-2.5">
         <h3 className="text-sm font-bold">Saved Runs Audit Log</h3>
-        <table className="w-full text-xs min-w-[640px]">
+        <table className="w-full text-xs min-w-[540px]">
           <thead>
             <tr className="text-left text-[10px] uppercase text-[var(--text-secondary)] border-b border-[var(--border-color)]">
               <th className="py-2 pr-2">Queue</th>
-              <th className="py-2 px-2">Algo</th>
-              <th className="py-2 px-2">Status</th>
-              <th className="py-2 px-2 text-right">K*</th>
-              <th className="py-2 px-2 text-right">Checks</th>
-              <th className="py-2 px-2 text-right">ms</th>
-              <th className="py-2 pl-2 text-right no-print">Actions</th>
+              <th className="py-2 px-1.5">Algo</th>
+              <th className="py-2 px-1.5">Status</th>
+              <th className="py-2 px-1.5 text-right">K*</th>
+              <th className="py-2 px-1.5 text-right">Checks</th>
+              <th className="py-2 px-1.5 text-right">ms</th>
+              <th className="py-2 pl-1.5 text-right no-print">Actions</th>
             </tr>
           </thead>
           <tbody className="divide-y divide-[var(--border-color)]/50">
             {(data?.runs || []).map((r) => (
               <tr key={r.run_id}>
                 <td className="py-2 pr-2 font-semibold">{r.name}</td>
-                <td className="py-2 px-2 font-mono">{r.algorithm}</td>
-                <td className="py-2 px-2"><StatusPill status={r.status} /></td>
-                <td className="py-2 px-2 text-right font-mono">{r.optimal_workers ?? "INF"}</td>
-                <td className="py-2 px-2 text-right font-mono">{r.feasible_calls}</td>
-                <td className="py-2 px-2 text-right font-mono">{r.total_solve_ms}</td>
-                <td className="py-2 pl-2 text-right whitespace-nowrap no-print space-x-1">
-                  <button type="button" onClick={() => handleReplay(r.run_id)} className="inline-flex items-center gap-1 px-2 py-1 rounded bg-cyan-500/15 text-cyan-400 font-semibold" title="Replay in Algorithm Trace">
+                <td className="py-2 px-1.5 font-mono text-[11px]">{r.algorithm}</td>
+                <td className="py-2 px-1.5"><StatusPill status={r.status} /></td>
+                <td className="py-2 px-1.5 text-right font-mono">{r.optimal_workers ?? "INF"}</td>
+                <td className="py-2 px-1.5 text-right font-mono">{r.feasible_calls}</td>
+                <td className="py-2 px-1.5 text-right font-mono">{r.total_solve_ms}</td>
+                <td className="py-2 pl-1.5 text-right whitespace-nowrap no-print space-x-1">
+                  <button type="button" onClick={() => handleReplay(r.run_id)} className="inline-flex items-center gap-1 px-2 py-1 rounded bg-cyan-500/15 text-cyan-700 dark:text-cyan-400 font-semibold" title="Replay in Algorithm Trace">
                     <Play size={11} /> Replay
                   </button>
-                  <a href={`/api/runs/${r.run_id}/export?format=json`} className="inline-flex items-center px-2 py-1 rounded surface-subtle text-[var(--text-secondary)]" title="Download JSON">
+                  <a href={`/api/runs/${r.run_id}/export?format=json`} className="inline-flex items-center px-1.5 py-1 rounded surface-subtle text-[var(--text-secondary)]" title="Download JSON">
                     <Download size={11} />
                   </a>
-                  <a href={`/api/runs/${r.run_id}/export?format=csv`} className="inline-flex items-center px-2 py-1 rounded surface-subtle text-[var(--text-secondary)]" title="Download CSV Trace">
+                  <a href={`/api/runs/${r.run_id}/export?format=csv`} className="inline-flex items-center px-1.5 py-1 rounded surface-subtle text-[var(--text-secondary)]" title="Download CSV Trace">
                     CSV
                   </a>
-                  <button type="button" onClick={() => handleDelete(r.run_id)} className="inline-flex items-center p-1 text-[var(--text-secondary)] hover:text-rose-400" title="Delete">
+                  <button type="button" onClick={() => handleDelete(r.run_id)} className="inline-flex items-center p-1 text-[var(--text-secondary)] hover:text-rose-500" title="Delete">
                     <Trash2 size={12} />
                   </button>
                 </td>

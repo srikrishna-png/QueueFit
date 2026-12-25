@@ -38,8 +38,8 @@ export default function RunComparisonTab() {
           <p className="text-xs text-[var(--text-secondary)]">Select 2 to 4 saved runs to compare feasibility checks, runtime, and optimality.</p>
         </div>
         {selected.length >= 2 && speedup && (
-          <div className="px-4 py-2 rounded-xl bg-emerald-500/15 border border-emerald-500/35 text-xs font-mono text-emerald-400 font-bold">
-            {speedup}× Fewer Checks ({best.name} vs {worst.name})
+          <div className="px-4 py-2 rounded-xl bg-emerald-500/15 border border-emerald-500/35 text-xs font-mono text-emerald-700 dark:text-emerald-400 font-bold">
+            {speedup}× Fewer Checks ({Math.round((1 - best.feasible_calls / Math.max(1, worst.feasible_calls)) * 100)}% cut)
           </div>
         )}
       </div>
@@ -98,7 +98,7 @@ export default function RunComparisonTab() {
                     <td className="py-2.5 px-2 font-mono">{r.algorithm}</td>
                     <td className="py-2.5 px-2"><StatusPill status={r.status} /></td>
                     <td className="py-2.5 px-2 text-right font-mono font-bold">{r.optimal_workers ?? "INF"}</td>
-                    <td className="py-2.5 px-2 text-right font-mono font-bold text-cyan-400">{r.feasible_calls}</td>
+                    <td className="py-2.5 px-2 text-right font-mono font-bold text-cyan-700 dark:text-cyan-400">{r.feasible_calls}</td>
                     <td className="py-2.5 px-2 text-right font-mono">{r.total_solve_ms}</td>
                     <td className="py-2.5 px-2 text-right font-mono">{r.utilization_pct != null ? `${r.utilization_pct}%` : "–"}</td>
                     <td className="py-2.5 pl-3">

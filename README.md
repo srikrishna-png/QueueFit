@@ -1,5 +1,8 @@
 # QueueFit — Batch-Queue Concurrency Sizing (ThresholdFit Option 2)
 
+**Live Demo:** https://queuefit-seven.vercel.app *(Vercel + MongoDB Atlas Free M0, zero Docker)*  
+**GitHub:** https://github.com/srikrishna-png/QueueFit
+
 A clean, full-stack capacity planner built around **Binary Search on Answer + FIFO Min-Heap Simulation** (`heapq`), implementing **Option 2** from the ThresholdFit specification with zero Docker.
 
 ---

@@ -96,7 +96,7 @@ export default function OptimizerTab({
         lo: useLo,
         hi: useHi,
         compare_linear: compareLinear,
-        persist_run: true,
+        persist_run: opts.persist !== false,
       };
       if (useMode === "preset" && useId) {
         body.workload_id = useId;
@@ -175,6 +175,7 @@ export default function OptimizerTab({
         deadline: activePreset.deadline,
         lo: activePreset.lo ?? 1,
         hi: activePreset.hi ?? activePreset.job_count,
+        persist: false,
       });
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps

@@ -21,6 +21,7 @@ import math
 import platform
 import sys
 import time
+import tracemalloc
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -58,9 +59,23 @@ def _avg_search(fn, lo: int, hi: int, algo: str) -> dict:
 
     avg_ms = sum(r.total_solve_ms for r in results) / RUNS
     avg_p95 = sum(r.p95_check_ms for r in results) / RUNS
+    avg_min = sum(r.min_check_ms for r in results) / RUNS
+    avg_max = sum(r.max_check_ms for r in results) / RUNS
     avg_calls = round(sum(r.feasible_calls for r in results) / RUNS)
     avg_sps = (1000.0 / avg_ms) if avg_ms > 0 else 0.0
     avg_check_ms = sum(r.avg_check_ms for r in results) / RUNS
+    peak_kb = None
+    if algo != "linear":
+        tracemalloc.start()
+        try:
+            if algo == "binary":
+                binary_search_min(lo, hi, fn, record_trace=False, measure_memory=False)
+            else:
+                exponential_search_min(lo, hi, fn, record_trace=False, measure_memory=False)
+            _, peak_bytes = tracemalloc.get_traced_memory()
+            peak_kb = round(peak_bytes / 1024.0, 2)
+        finally:
+            tracemalloc.stop()
     sample = results[-1]
     return {
         "status": sample.status,
@@ -68,8 +83,11 @@ def _avg_search(fn, lo: int, hi: int, algo: str) -> dict:
         "calls": avg_calls,
         "avg_ms": round(avg_ms, 3),
         "p95_check_ms": round(avg_p95, 4),
+        "min_check_ms": round(avg_min, 4),
+        "max_check_ms": round(avg_max, 4),
         "avg_check_ms": round(avg_check_ms, 4),
         "solves_per_sec": round(avg_sps, 2),
+        "aux_space_kb": peak_kb,
     }
 
 
@@ -112,6 +130,7 @@ def main() -> None:
                     "capped": lin_capped,
                 },
                 "check_speedup": round(lin_exact_calls / max(1, b["calls"]), 1),
+                "time_speedup": round(lin_proj_ms / max(0.001, b["avg_ms"]), 2),
                 "check_reduction_pct": round((1.0 - b["calls"] / lin_exact_calls) * 100.0, 4),
             }
         )
@@ -192,16 +211,16 @@ def _write_markdown_report(data: dict) -> None:
         "",
         "## 1. Position Benchmark (`M = 50,000`, `R = [1, 50,000]`)",
         "",
-        "| Case | True `K*` | Binary Calls | Exp Calls | Binary Avg (`ms`) | `p95` Check (`ms`) | Solves/s | Linear Calls | Check Speedup |",
-        "|---|---:|---:|---:|---:|---:|---:|---:|---:|",
+        "| Case | True `K*` | Binary Calls | Exp Calls | Binary Avg (`ms`) | Min–Max (`ms`) | `p95` Check (`ms`) | Solves/s | Aux Space (`KB`) | Linear Calls | Check / Time Speedup |",
+        "|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|",
     ]
     for c in data["position_cases"]:
         b = c["binary"]
         e = c["exponential"]
         lines.append(
             f"| **{c['case']}** | `{c['true_x_star']:,}` | **{b['calls']}** | `{e['calls']}` | "
-            f"`{b['avg_ms']}` | `{b['p95_check_ms']}` | `{b['solves_per_sec']}` | "
-            f"`{c['linear']['true_calls_needed']:,}`* | **{c['check_speedup']}×** ({c['check_reduction_pct']}%) |"
+            f"`{b['avg_ms']}` | `{b.get('min_check_ms', 0)}–{b.get('max_check_ms', 0)}` | `{b['p95_check_ms']}` | `{b['solves_per_sec']}` | "
+            f"`{b.get('aux_space_kb', '–')}` | `{c['linear']['true_calls_needed']:,}`* | **{c['check_speedup']}× / {c.get('time_speedup', '–')}×** ({c['check_reduction_pct']}%) |"
         )
     lines += [
         "",
@@ -219,15 +238,15 @@ def _write_markdown_report(data: dict) -> None:
         )
     lines += [
         "",
-        "## 3. Job-Count Scaling (`R = [1, 1,000,000]`)",
+        "## 3. Job-Count Scaling & Empirical Heap Space (`R = [1, 1,000,000]`)",
         "",
-        "| Jobs (`M`) | True `K*` | Binary Calls | Binary Avg (`ms`) | `p95` Check (`ms`) | Solves/s |",
-        "|---:|---:|---:|---:|---:|---:|",
+        "| Jobs (`M`) | True `K*` | Binary Calls | Binary Avg (`ms`) | `p95` Check (`ms`) | Solves/s | Aux Space (`KB`) |",
+        "|---:|---:|---:|---:|---:|---:|---:|",
     ]
     for r in data["item_sweep"]:
         b = r["binary"]
         lines.append(
-            f"| `{r['m_jobs']:,}` | `{r['target_x_star']:,}` | `{b['calls']}` | `{b['avg_ms']}` | `{b['p95_check_ms']}` | `{b['solves_per_sec']}` |"
+            f"| `{r['m_jobs']:,}` | `{r['target_x_star']:,}` | `{b['calls']}` | `{b['avg_ms']}` | `{b['p95_check_ms']}` | `{b['solves_per_sec']}` | `{b.get('aux_space_kb', '–')}` |"
         )
     lines += ["", "*Linear runs exceeding `linear_cap` are marked as projected/lower-bound estimates.*"]
     OUT_MD.write_text("\n".join(lines), encoding="utf-8")

@@ -11,6 +11,7 @@ ChartJS.register(CategoryScale, LinearScale, PointElement, LineElement, Tooltip,
 export default function TimelineTab({ lastResult, dark = true }) {
   const durations = lastResult?.slider_durations || null;
   const labels = lastResult?.slider_labels || [];
+  const unit = lastResult?.unit || "min";
   const baseDeadline = lastResult?.deadline || 60;
   const optimal = lastResult?.optimal_workers || 1;
   const sensPoints = lastResult?.sensitivity_points || [];
@@ -131,7 +132,7 @@ export default function TimelineTab({ lastResult, dark = true }) {
                   {simDeadline} {simDeadline === baseDeadline ? "(base)" : ""}
                 </strong>
               </div>
-              <input type="range" min="10" max={Math.max(20, maxDeadline)} value={simDeadline} onChange={(e) => setSimDeadline(Number(e.target.value))} className="w-full accent-cyan-400" />
+              <input type="range" min="1" max={Math.max(20, maxDeadline)} value={simDeadline} onChange={(e) => setSimDeadline(Number(e.target.value))} className="w-full accent-cyan-400" />
             </label>
           </div>
 
@@ -163,7 +164,7 @@ export default function TimelineTab({ lastResult, dark = true }) {
             <Download size={13} /> Download Schedule CSV
           </button>
         </div>
-        <GanttTimeline schedule={sim?.schedule || []} workers={workers} deadline={simDeadline} />
+        <GanttTimeline schedule={sim?.schedule || []} workers={workers} deadline={simDeadline} unit={unit} />
       </div>
 
       {sensChart && (

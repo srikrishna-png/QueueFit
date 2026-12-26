@@ -1,11 +1,11 @@
 import React, { useEffect, useState } from "react";
 import { BarChart3, Clock, Cpu, Download, Play, Zap } from "lucide-react";
-import { CategoryScale, Chart as ChartJS, Legend, LinearScale, LineElement, LogarithmicScale, PointElement, Tooltip } from "chart.js";
-import { Line } from "react-chartjs-2";
+import { BarElement, CategoryScale, Chart as ChartJS, Legend, LinearScale, LineElement, LogarithmicScale, PointElement, Tooltip } from "chart.js";
+import { Bar, Line } from "react-chartjs-2";
 import { apiFetch } from "../api/client.js";
 import { ErrorBanner, KpiCard } from "../components/Shared.jsx";
 
-ChartJS.register(CategoryScale, LinearScale, LogarithmicScale, PointElement, LineElement, Tooltip, Legend);
+ChartJS.register(BarElement, CategoryScale, LinearScale, LogarithmicScale, PointElement, LineElement, Tooltip, Legend);
 
 export default function BenchmarksTab({ dark = true }) {
   const [data, setData] = useState(null);
@@ -125,36 +125,123 @@ export default function BenchmarksTab({ dark = true }) {
       {data && (
         <div className="card p-5 space-y-2.5 overflow-x-auto">
           <h3 className="text-sm font-bold">Required Benchmark Table (1% / 50% / 99%, R = [1, 50,000], 5 Runs Avg)</h3>
-          <table className="w-full text-xs min-w-[650px]">
+          <table className="w-full text-[11px]">
             <thead>
               <tr className="text-left text-[10px] uppercase tracking-wider text-[var(--text-secondary)] border-b border-[var(--border-color)]">
-                <th className="py-2 pr-2">Case</th>
-                <th className="py-2 px-2 text-right">True K*</th>
-                <th className="py-2 px-2 text-right">Binary Calls</th>
-                <th className="py-2 px-2 text-right">Exp Calls</th>
-                <th className="py-2 px-2 text-right">Avg ms</th>
-                <th className="py-2 px-2 text-right">p95 Check ms</th>
-                <th className="py-2 px-2 text-right">Solves/s</th>
-                <th className="py-2 px-2 text-right">Linear Calls</th>
-                <th className="py-2 pl-2 text-right">Speedup</th>
+                <th className="py-2 pr-1.5">Case</th>
+                <th className="py-2 px-1.5 text-right">K*</th>
+                <th className="py-2 px-1.5 text-right">Bin</th>
+                <th className="py-2 px-1.5 text-right">Exp</th>
+                <th className="py-2 px-1.5 text-right">Avg ms</th>
+                <th className="py-2 px-1.5 text-right">Min–Max</th>
+                <th className="py-2 px-1.5 text-right">p95</th>
+                <th className="py-2 px-1.5 text-right">s/s</th>
+                <th className="py-2 px-1.5 text-right">KB</th>
+                <th className="py-2 px-1.5 text-right">Linear*</th>
+                <th className="py-2 pl-1.5 text-right">Speedup (C/T)</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-[var(--border-color)]/50 font-mono">
               {data.position_cases.map((c) => (
                 <tr key={c.case}>
-                  <td className="py-2 pr-2 font-sans font-semibold">{c.case}</td>
-                  <td className="py-2 px-2 text-right">{c.true_x_star.toLocaleString()}</td>
-                  <td className="py-2 px-2 text-right text-cyan-600 dark:text-cyan-400 font-bold">{c.binary.calls}</td>
-                  <td className="py-2 px-2 text-right text-violet-600 dark:text-violet-400">{c.exponential.calls}</td>
-                  <td className="py-2 px-2 text-right">{c.binary.avg_ms}</td>
-                  <td className="py-2 px-2 text-right">{c.binary.p95_check_ms}</td>
-                  <td className="py-2 px-2 text-right">{c.binary.solves_per_sec}</td>
-                  <td className="py-2 px-2 text-right text-rose-500">{c.linear.true_calls_needed.toLocaleString()}*</td>
-                  <td className="py-2 pl-2 text-right text-emerald-600 dark:text-emerald-400 font-bold">{c.check_speedup}×</td>
+                  <td className="py-2 pr-1.5 font-sans font-semibold">{c.case}</td>
+                  <td className="py-2 px-1.5 text-right">{c.true_x_star.toLocaleString()}</td>
+                  <td className="py-2 px-1.5 text-right text-cyan-600 dark:text-cyan-400 font-bold">{c.binary.calls}</td>
+                  <td className="py-2 px-1.5 text-right text-violet-600 dark:text-violet-400">{c.exponential.calls}</td>
+                  <td className="py-2 px-1.5 text-right">{c.binary.avg_ms}</td>
+                  <td className="py-2 px-1.5 text-right text-[var(--text-secondary)] whitespace-nowrap">{c.binary.min_check_ms ?? "–"}–{c.binary.max_check_ms ?? "–"}</td>
+                  <td className="py-2 px-1.5 text-right">{c.binary.p95_check_ms}</td>
+                  <td className="py-2 px-1.5 text-right">{c.binary.solves_per_sec}</td>
+                  <td className="py-2 px-1.5 text-right">{c.binary.aux_space_kb ?? "–"}</td>
+                  <td className="py-2 px-1.5 text-right text-rose-500">{c.linear.true_calls_needed.toLocaleString()}*</td>
+                  <td className="py-2 pl-1.5 text-right text-emerald-600 dark:text-emerald-400 font-bold whitespace-nowrap">{c.check_speedup}× / {c.time_speedup ?? "–"}×</td>
                 </tr>
               ))}
             </tbody>
           </table>
+        </div>
+      )}
+
+      {data?.range_sweep?.length > 0 && (
+        <div className="card p-5 space-y-2.5 overflow-x-auto">
+          <h3 className="text-sm font-bold">Search-Range Scaling Sweep (up to [1, 1,000,000])</h3>
+          <table className="w-full text-xs min-w-[660px]">
+            <thead>
+              <tr className="text-left text-[10px] uppercase tracking-wider text-[var(--text-secondary)] border-b border-[var(--border-color)]">
+                <th className="py-2 pr-2">Range [1, HI]</th>
+                <th className="py-2 px-2 text-right">Target K*</th>
+                <th className="py-2 px-2 text-right">Bin / Max</th>
+                <th className="py-2 px-2 text-right">Exp Calls</th>
+                <th className="py-2 px-2 text-right">Avg ms</th>
+                <th className="py-2 px-2 text-right">Aux KB</th>
+                <th className="py-2 px-2 text-right">Linear*</th>
+                <th className="py-2 pl-2 text-right">Check Speedup</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-[var(--border-color)]/50 font-mono">
+              {data.range_sweep.map((r) => (
+                <tr key={r.range_hi}>
+                  <td className="py-2 pr-2 font-semibold">{r.range_hi.toLocaleString()}</td>
+                  <td className="py-2 px-2 text-right">{r.target_x_star.toLocaleString()}</td>
+                  <td className="py-2 px-2 text-right text-cyan-600 dark:text-cyan-400 font-bold">{r.binary.calls} / {r.theoretical_max_binary}</td>
+                  <td className="py-2 px-2 text-right text-violet-600 dark:text-violet-400">{r.exponential.calls}</td>
+                  <td className="py-2 px-2 text-right">{r.binary.avg_ms}</td>
+                  <td className="py-2 px-2 text-right">{r.binary.aux_space_kb ?? "–"}</td>
+                  <td className="py-2 px-2 text-right text-rose-500">{r.linear.true_calls_needed.toLocaleString()}*</td>
+                  <td className="py-2 pl-2 text-right text-emerald-600 dark:text-emerald-400 font-bold">{r.check_speedup}×</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+
+      {data?.item_sweep?.length > 0 && (
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-4">
+          <div className="card p-5 lg:col-span-7 overflow-x-auto space-y-2.5">
+            <h3 className="text-sm font-bold">Job-Count Scaling &amp; Heap Space (R = [1, 1,000,000])</h3>
+            <table className="w-full text-xs font-mono">
+              <thead>
+                <tr className="text-left text-[10px] uppercase text-[var(--text-secondary)] border-b border-[var(--border-color)]">
+                  <th className="py-2 pr-2">Jobs (M)</th>
+                  <th className="py-2 px-2 text-right">K*</th>
+                  <th className="py-2 px-2 text-right">Bin Calls</th>
+                  <th className="py-2 px-2 text-right">Avg ms</th>
+                  <th className="py-2 px-2 text-right">p95 ms</th>
+                  <th className="py-2 pl-2 text-right">Aux KB</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-[var(--border-color)]/50">
+                {data.item_sweep.map((r) => (
+                  <tr key={r.m_jobs}>
+                    <td className="py-2 pr-2 font-semibold">{r.m_jobs.toLocaleString()}</td>
+                    <td className="py-2 px-2 text-right">{r.target_x_star.toLocaleString()}</td>
+                    <td className="py-2 px-2 text-right text-cyan-600 dark:text-cyan-400 font-bold">{r.binary.calls}</td>
+                    <td className="py-2 px-2 text-right">{r.binary.avg_ms}</td>
+                    <td className="py-2 px-2 text-right">{r.binary.p95_check_ms}</td>
+                    <td className="py-2 pl-2 text-right text-emerald-600 dark:text-emerald-400 font-bold">{r.binary.aux_space_kb ?? "–"}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+          <div className="card p-5 lg:col-span-5 space-y-2">
+            <h3 className="text-sm font-bold">Solve Time by Job Count (ms)</h3>
+            <Bar
+              data={{
+                labels: data.item_sweep.map((r) => r.m_jobs.toLocaleString()),
+                datasets: [{ label: "Binary Avg ms", data: data.item_sweep.map((r) => r.binary.avg_ms), backgroundColor: "#22d3ee", borderRadius: 6 }],
+              }}
+              options={{
+                responsive: true,
+                scales: {
+                  y: { beginAtZero: true, grid: { color: gridColor }, ticks: { color: tickColor } },
+                  x: { grid: { display: false }, ticks: { color: tickColor } },
+                },
+                plugins: { legend: { display: false } },
+              }}
+            />
+          </div>
         </div>
       )}
 
@@ -213,8 +300,8 @@ export default function BenchmarksTab({ dark = true }) {
         </div>
         {miniRes && (
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 text-xs font-mono">
-            <div className="surface-subtle rounded-xl p-3">Binary: <strong className="text-cyan-600 dark:text-cyan-400">{miniRes.binary.feasible_calls} calls</strong> ({miniRes.binary.total_solve_ms} ms)</div>
-            <div className="surface-subtle rounded-xl p-3">Exponential: <strong className="text-violet-600 dark:text-violet-400">{miniRes.exponential.feasible_calls} calls</strong> ({miniRes.exponential.total_solve_ms} ms)</div>
+            <div className="surface-subtle rounded-xl p-3">Binary: <strong className="text-cyan-600 dark:text-cyan-400">{miniRes.binary.feasible_calls} calls</strong> ({miniRes.binary.total_solve_ms} ms · {miniRes.binary.peak_mem_kb ?? "–"} KB)</div>
+            <div className="surface-subtle rounded-xl p-3">Exponential: <strong className="text-violet-600 dark:text-violet-400">{miniRes.exponential.feasible_calls} calls</strong> ({miniRes.exponential.total_solve_ms} ms · {miniRes.exponential.peak_mem_kb ?? "–"} KB)</div>
             <div className="surface-subtle rounded-xl p-3">Linear needed: <strong className="text-rose-500">{miniRes.linear_true_calls.toLocaleString()} calls</strong></div>
           </div>
         )}

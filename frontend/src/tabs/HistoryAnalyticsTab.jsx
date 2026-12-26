@@ -102,20 +102,47 @@ export default function HistoryAnalyticsTab({ onReplayRun, dark = true }) {
         </button>
       </div>
 
-      {/* 4 Bold KPI Tiles (matching ThresholdFit History screenshot) */}
-      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
+      {/* 6 Bold KPI Tiles (incl. p95, Cut %, Peak Space) */}
+      <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-6 gap-3">
         {[
           ["TOTAL RUNS", data?.total_runs ?? 0],
           ["AVG CHECKS", data?.avg_checks ?? 0],
-          ["AVG UTILIZATION", `${data?.avg_utilization_pct ?? 0}%`],
+          ["AVG CUT %", data?.avg_check_reduction_pct != null ? `${data.avg_check_reduction_pct}%` : "–"],
+          ["AVG p95 CHECK", `${data?.avg_p95_ms ?? 0} ms`],
+          ["AVG PEAK SPACE", data?.avg_peak_mem_kb != null ? `${data.avg_peak_mem_kb} KB` : "–"],
           ["AVG SOLVE TIME", `${data?.avg_solve_ms ?? 0} ms`],
         ].map(([lbl, val]) => (
           <div key={lbl} className="card p-4 space-y-1">
             <div className="text-[10px] font-bold tracking-wider text-indigo-400">{lbl}</div>
-            <div className="text-2xl font-bold font-mono tabular-nums">{val}</div>
+            <div className="text-xl font-bold font-mono tabular-nums">{val}</div>
           </div>
         ))}
       </div>
+
+      {data?.by_algorithm?.length > 0 && (
+        <div className="card p-4 overflow-x-auto space-y-2">
+          <h3 className="text-xs font-bold uppercase tracking-wider text-[var(--text-secondary)]">Breakdown by Algorithm</h3>
+          <table className="w-full text-xs min-w-[460px] font-mono">
+            <thead>
+              <tr className="text-left text-[10px] uppercase text-[var(--text-secondary)] border-b border-[var(--border-color)]">
+                <th className="py-1.5">Algorithm</th><th className="py-1.5 text-right">Runs</th><th className="py-1.5 text-right">Avg Checks</th><th className="py-1.5 text-right">Avg ms</th><th className="py-1.5 text-right">Avg p95 ms</th><th className="py-1.5 text-right">Avg Space (KB)</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-[var(--border-color)]/40">
+              {data.by_algorithm.map((a) => (
+                <tr key={a.algorithm}>
+                  <td className="py-1.5 font-semibold">{a.algorithm}</td>
+                  <td className="py-1.5 text-right">{a.count}</td>
+                  <td className="py-1.5 text-right text-cyan-600 dark:text-cyan-400">{a.avg_checks}</td>
+                  <td className="py-1.5 text-right">{a.avg_ms}</td>
+                  <td className="py-1.5 text-right">{a.avg_p95_ms}</td>
+                  <td className="py-1.5 text-right">{a.avg_peak_mem_kb ?? "–"}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
 
       {/* Charts */}
       <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
@@ -153,6 +180,7 @@ export default function HistoryAnalyticsTab({ onReplayRun, dark = true }) {
               <th className="py-2 px-1.5 text-right">K*</th>
               <th className="py-2 px-1.5 text-right">Checks</th>
               <th className="py-2 px-1.5 text-right">ms</th>
+              <th className="py-2 px-1.5 text-right">KB</th>
               <th className="py-2 pl-1.5 text-right no-print">Actions</th>
             </tr>
           </thead>
@@ -165,6 +193,7 @@ export default function HistoryAnalyticsTab({ onReplayRun, dark = true }) {
                 <td className="py-2 px-1.5 text-right font-mono">{r.optimal_workers ?? "INF"}</td>
                 <td className="py-2 px-1.5 text-right font-mono">{r.feasible_calls}</td>
                 <td className="py-2 px-1.5 text-right font-mono">{r.total_solve_ms}</td>
+                <td className="py-2 px-1.5 text-right font-mono">{r.peak_mem_kb != null ? Number(r.peak_mem_kb).toFixed(2) : "–"}</td>
                 <td className="py-2 pl-1.5 text-right whitespace-nowrap no-print space-x-1">
                   <button type="button" onClick={() => handleReplay(r.run_id)} className="inline-flex items-center gap-1 px-2 py-1 rounded bg-cyan-500/15 text-cyan-700 dark:text-cyan-400 font-semibold" title="Replay in Algorithm Trace">
                     <Play size={11} /> Replay
@@ -182,7 +211,7 @@ export default function HistoryAnalyticsTab({ onReplayRun, dark = true }) {
               </tr>
             ))}
             {!(data?.runs || []).length && (
-              <tr><td colSpan={7} className="py-4 text-center text-[var(--text-secondary)]">No matching runs.</td></tr>
+              <tr><td colSpan={8} className="py-4 text-center text-[var(--text-secondary)]">No matching runs.</td></tr>
             )}
           </tbody>
         </table>

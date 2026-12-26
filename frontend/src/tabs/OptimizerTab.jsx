@@ -37,6 +37,7 @@ export default function OptimizerTab({
   const [hi, setHi] = useState("5");
   const [algorithm, setAlgorithm] = useState("binary_min");
   const [compareLinear, setCompareLinear] = useState(true);
+  const [measureMem, setMeasureMem] = useState(true);
   const [recentRuns, setRecentRuns] = useState([]);
   const [loading, setLoading] = useState(false);
   const [savingPreset, setSavingPreset] = useState(false);
@@ -96,6 +97,8 @@ export default function OptimizerTab({
         lo: useLo,
         hi: useHi,
         compare_linear: compareLinear,
+        measure_memory: measureMem,
+        unit: useMode === "preset" && activePreset ? activePreset.unit || "min" : presetUnit,
         persist_run: opts.persist !== false,
       };
       if (useMode === "preset" && useId) {
@@ -165,10 +168,12 @@ export default function OptimizerTab({
   };
 
   useEffect(() => {
-    if (!lastResult && selectedId && activePreset) {
+    if (mode === "preset" && activePreset) {
       setDeadline(activePreset.deadline);
       setLo(activePreset.lo ?? "1");
       setHi(activePreset.hi ?? String(activePreset.job_count || 10));
+    }
+    if (!lastResult && selectedId && activePreset) {
       runOptimize({
         mode: "preset",
         workloadId: selectedId,
@@ -179,7 +184,7 @@ export default function OptimizerTab({
       });
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [selectedId, activePreset]);
+  }, [selectedId, activePreset, mode]);
 
   const pickPreset = (wl) => {
     setMode("preset");
@@ -372,10 +377,16 @@ export default function OptimizerTab({
         </div>
 
         <div className="flex flex-wrap items-center justify-between gap-3 pt-1">
-          <label className="inline-flex items-center gap-2 text-xs text-[var(--text-secondary)] cursor-pointer">
-            <input type="checkbox" checked={compareLinear} onChange={(e) => setCompareLinear(e.target.checked)} className="accent-indigo-500" />
-            Compare against naive Linear Scan (safely capped at 5,000 probes)
-          </label>
+          <div className="flex flex-wrap items-center gap-4 text-xs text-[var(--text-secondary)]">
+            <label className="inline-flex items-center gap-2 cursor-pointer">
+              <input type="checkbox" checked={compareLinear} onChange={(e) => setCompareLinear(e.target.checked)} className="accent-indigo-500" />
+              Compare against naive Linear Scan (cap 5,000)
+            </label>
+            <label className="inline-flex items-center gap-2 cursor-pointer">
+              <input type="checkbox" checked={measureMem} onChange={(e) => setMeasureMem(e.target.checked)} className="accent-cyan-500" />
+              Measure run space (KB)
+            </label>
+          </div>
           {mode === "manual" && !showSaveForm && (
             <button type="button" onClick={() => setShowSaveForm(true)} className="inline-flex items-center gap-1.5 text-xs font-semibold text-cyan-500 hover:underline">
               <BookmarkPlus size={14} /> Save this manual queue as a preset
@@ -418,8 +429,8 @@ export default function OptimizerTab({
         )}
       </div>
 
-      {/* 4 KPI Cards */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-3">
+      {/* 5 KPI Cards (incl. Run Peak Space) */}
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3">
         <KpiCard
           label="Optimal Workers (K*)"
           value={
@@ -431,14 +442,22 @@ export default function OptimizerTab({
               ? "0"
               : "INFEASIBLE"
           }
-          sub={lastResult ? `Naive ceil(sum/T) = ${lastResult.naive_lower_bound}${lastResult.naive_underestimates ? " (UNDER!)" : ""}` : "FIFO min-heap"}
+          sub={lastResult ? `Naive: ${lastResult.naive_lower_bound}${lastResult.naive_underestimates ? " (UNDER!)" : ""}` : "FIFO min-heap"}
           icon={Users}
           tone={lastResult?.status === "OPTIMAL" ? "green" : lastResult?.status === "INFEASIBLE" ? "red" : "blue"}
         />
         <KpiCard
           label="Feasibility Checks"
           value={optChecks !== null ? `${optChecks}` : "–"}
-          sub={linChecks !== null ? `vs Linear: ${linChecks}${linStatus === "CAPPED" ? "+" : ""} checks` : "O(log(HI - LO))"}
+          sub={
+            linChecks !== null
+              ? `vs Linear: ${linChecks}${linStatus === "CAPPED" ? "+" : ""}${
+                  linStatus !== "CAPPED" && linChecks > 0 && optChecks !== null
+                    ? ` (${(((linChecks - optChecks) / linChecks) * 100).toFixed(1)}% cut)`
+                    : ""
+                }`
+              : "O(log(HI - LO))"
+          }
           icon={Cpu}
           tone="cyan"
         />
@@ -452,9 +471,24 @@ export default function OptimizerTab({
         <KpiCard
           label="Solve Time"
           value={lastResult?.solve ? `${lastResult.solve.total_solve_ms.toFixed(2)} ms` : "–"}
-          sub={lastResult?.solve ? `p95 check ${lastResult.solve.p95_check_ms.toFixed(4)} ms` : "Pure Python heapq"}
+          sub={
+            lastResult?.solve
+              ? `p95 ${lastResult.solve.p95_check_ms.toFixed(4)} · ${lastResult.solve.solves_per_sec} s/s`
+              : "Pure Python heapq"
+          }
           icon={Clock}
           tone="amber"
+        />
+        <KpiCard
+          label="Peak Space (Run)"
+          value={lastResult?.solve?.peak_mem_kb != null ? `${lastResult.solve.peak_mem_kb.toFixed(2)} KB` : "–"}
+          sub={
+            lastResult?.solve
+              ? `min ${lastResult.solve.min_check_ms.toFixed(3)} · max ${lastResult.solve.max_check_ms.toFixed(3)} ms`
+              : "tracemalloc peak"
+          }
+          icon={Cpu}
+          tone="cyan"
         />
       </div>
 

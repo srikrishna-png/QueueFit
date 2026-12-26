@@ -109,6 +109,11 @@ export default function TraceTab({ lastResult }) {
           </div>
           <span className={`font-mono font-bold ${cur.feasible ? "text-emerald-600 dark:text-emerald-400" : "text-rose-600 dark:text-rose-400"}`}>
             {cur.feasible ? "TRUE" : "FALSE"} · {cur.check_ms} ms
+            {lastResult.solve?.peak_mem_kb != null && (
+              <span className="ml-2 px-2 py-0.5 rounded-full bg-cyan-500/15 text-cyan-700 dark:text-cyan-300 border border-cyan-500/30 text-[10px]">
+                Peak {lastResult.solve.peak_mem_kb.toFixed(2)} KB
+              </span>
+            )}
           </span>
         </div>
       </div>

@@ -79,8 +79,11 @@ export default function RunComparisonTab() {
                 <th className="py-2 px-2 text-right">K*</th>
                 <th className="py-2 px-2 text-right">Checks</th>
                 <th className="py-2 px-2 text-right">Solve ms</th>
+                <th className="py-2 px-2 text-right">p95 ms</th>
+                <th className="py-2 px-2 text-right">Solves/s</th>
+                <th className="py-2 px-2 text-right">Space (KB)</th>
                 <th className="py-2 px-2 text-right">Util %</th>
-                <th className="py-2 pl-3 w-40">Relative Checks</th>
+                <th className="py-2 pl-3 w-36">Relative Checks</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-[var(--border-color)]/50">
@@ -100,6 +103,9 @@ export default function RunComparisonTab() {
                     <td className="py-2.5 px-2 text-right font-mono font-bold">{r.optimal_workers ?? "INF"}</td>
                     <td className="py-2.5 px-2 text-right font-mono font-bold text-cyan-700 dark:text-cyan-400">{r.feasible_calls}</td>
                     <td className="py-2.5 px-2 text-right font-mono">{r.total_solve_ms}</td>
+                    <td className="py-2.5 px-2 text-right font-mono">{r.p95_check_ms != null ? Number(r.p95_check_ms).toFixed(4) : "–"}</td>
+                    <td className="py-2.5 px-2 text-right font-mono">{r.solves_per_sec ?? "–"}</td>
+                    <td className="py-2.5 px-2 text-right font-mono">{r.peak_mem_kb != null ? Number(r.peak_mem_kb).toFixed(2) : "–"}</td>
                     <td className="py-2.5 px-2 text-right font-mono">{r.utilization_pct != null ? `${r.utilization_pct}%` : "–"}</td>
                     <td className="py-2.5 pl-3">
                       <div className="h-3 rounded-full bg-slate-500/15 overflow-hidden">

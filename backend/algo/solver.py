@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import math
 import time
+import tracemalloc
 from dataclasses import dataclass, field
 from typing import Any, Callable
 
@@ -49,6 +50,9 @@ class SolveResult:
     p95_check_ms: float
     avg_check_ms: float
     solves_per_sec: float
+    min_check_ms: float = 0.0
+    max_check_ms: float = 0.0
+    peak_mem_kb: float | None = None
     check_times_ms: list[float] = field(default_factory=list)
     trace: list[ProbeStep] = field(default_factory=list)
     projected_total_ms: float | None = None
@@ -64,8 +68,11 @@ class SolveResult:
             "feasible_calls": self.feasible_calls,
             "total_solve_ms": round(self.total_solve_ms, 4),
             "p95_check_ms": round(self.p95_check_ms, 5),
+            "min_check_ms": round(self.min_check_ms, 5),
+            "max_check_ms": round(self.max_check_ms, 5),
             "avg_check_ms": round(self.avg_check_ms, 5),
             "solves_per_sec": round(self.solves_per_sec, 2),
+            "peak_mem_kb": round(self.peak_mem_kb, 2) if self.peak_mem_kb is not None else None,
             "projected_total_ms": round(self.projected_total_ms, 4) if self.projected_total_ms is not None else None,
             "reason": self.reason,
         }
@@ -84,6 +91,19 @@ def compute_p95_ms(times_ms: list[float]) -> float:
     return ordered[idx]
 
 
+def _measure_peak_kb(run_fn: Callable[[], Any]) -> float | None:
+    """Measure peak Python heap allocation of one untimed run (KB)."""
+    if tracemalloc.is_tracing():
+        return None
+    tracemalloc.start()
+    try:
+        run_fn()
+        _, peak_bytes = tracemalloc.get_traced_memory()
+    finally:
+        tracemalloc.stop()
+    return peak_bytes / 1024.0
+
+
 def _finalize(
     *,
     algorithm: str,
@@ -94,11 +114,14 @@ def _finalize(
     t0: float,
     times: list[float],
     trace: list[ProbeStep],
+    peak_mem_kb: float | None = None,
     projected_total_ms: float | None = None,
     reason: str | None = None,
 ) -> SolveResult:
     total_ms = (time.perf_counter() - t0) * 1000.0
     avg_ms = (sum(times) / len(times)) if times else 0.0
+    min_ms = min(times) if times else 0.0
+    max_ms = max(times) if times else 0.0
     p95_ms = compute_p95_ms(times)
     sps = (1000.0 / total_ms) if total_ms > 0 else 0.0
     return SolveResult(
@@ -110,8 +133,11 @@ def _finalize(
         feasible_calls=len(times),
         total_solve_ms=total_ms,
         p95_check_ms=p95_ms,
+        min_check_ms=min_ms,
+        max_check_ms=max_ms,
         avg_check_ms=avg_ms,
         solves_per_sec=sps,
+        peak_mem_kb=peak_mem_kb,
         check_times_ms=times,
         trace=trace,
         projected_total_ms=projected_total_ms,
@@ -126,6 +152,7 @@ def binary_search_min(
     *,
     note_fn: Callable[[int, bool], str] | None = None,
     record_trace: bool = True,
+    measure_memory: bool = False,
 ) -> SolveResult:
     """Find smallest x in [lo, hi] with feasible_fn(x) == True (monotonic F,...,F,T,...,T)."""
     t0 = time.perf_counter()
@@ -157,6 +184,7 @@ def binary_search_min(
 
     # 1-call upper-bound pre-check catches INFEASIBLE immediately
     if not probe(hi, lo, hi):
+        peak_kb = _measure_peak_kb(lambda: binary_search_min(lo, hi, feasible_fn, record_trace=False, measure_memory=False)) if measure_memory else None
         return _finalize(
             algorithm="binary_min",
             status="INFEASIBLE",
@@ -166,6 +194,7 @@ def binary_search_min(
             t0=t0,
             times=times,
             trace=trace,
+            peak_mem_kb=peak_kb,
             reason=f"Upper bound HI={hi} is infeasible.",
         )
 
@@ -177,6 +206,7 @@ def binary_search_min(
         else:
             cur_lo = mid + 1
 
+    peak_kb = _measure_peak_kb(lambda: binary_search_min(lo, hi, feasible_fn, record_trace=False, measure_memory=False)) if measure_memory else None
     return _finalize(
         algorithm="binary_min",
         status="OPTIMAL",
@@ -186,6 +216,7 @@ def binary_search_min(
         t0=t0,
         times=times,
         trace=trace,
+        peak_mem_kb=peak_kb,
     )
 
 
@@ -265,6 +296,7 @@ def exponential_search_min(
     *,
     note_fn: Callable[[int, bool], str] | None = None,
     record_trace: bool = True,
+    measure_memory: bool = False,
 ) -> SolveResult:
     """Gallop outward from LO (offset 0, 1, 2, 4, ...) then binary search the tight bracket.
 
@@ -299,6 +331,7 @@ def exponential_search_min(
 
     # Check LO first
     if probe(lo, lo, hi, "[Gallop] "):
+        peak_kb = _measure_peak_kb(lambda: exponential_search_min(lo, hi, feasible_fn, record_trace=False, measure_memory=False)) if measure_memory else None
         return _finalize(
             algorithm="exponential_min",
             status="OPTIMAL",
@@ -308,6 +341,7 @@ def exponential_search_min(
             t0=t0,
             times=times,
             trace=trace,
+            peak_mem_kb=peak_kb,
         )
 
     prev = lo
@@ -321,6 +355,7 @@ def exponential_search_min(
             break
         prev = cand
         if cand == hi:
+            peak_kb = _measure_peak_kb(lambda: exponential_search_min(lo, hi, feasible_fn, record_trace=False, measure_memory=False)) if measure_memory else None
             return _finalize(
                 algorithm="exponential_min",
                 status="INFEASIBLE",
@@ -330,11 +365,13 @@ def exponential_search_min(
                 t0=t0,
                 times=times,
                 trace=trace,
+                peak_mem_kb=peak_kb,
                 reason=f"Upper bound HI={hi} is infeasible.",
             )
         step *= 2
 
     if found_hi is None:
+        peak_kb = _measure_peak_kb(lambda: exponential_search_min(lo, hi, feasible_fn, record_trace=False, measure_memory=False)) if measure_memory else None
         return _finalize(
             algorithm="exponential_min",
             status="INFEASIBLE",
@@ -344,6 +381,7 @@ def exponential_search_min(
             t0=t0,
             times=times,
             trace=trace,
+            peak_mem_kb=peak_kb,
             reason=f"Upper bound HI={hi} is infeasible.",
         )
 
@@ -355,6 +393,7 @@ def exponential_search_min(
         else:
             cur_lo = mid + 1
 
+    peak_kb = _measure_peak_kb(lambda: exponential_search_min(lo, hi, feasible_fn, record_trace=False, measure_memory=False)) if measure_memory else None
     return _finalize(
         algorithm="exponential_min",
         status="OPTIMAL",
@@ -364,6 +403,7 @@ def exponential_search_min(
         t0=t0,
         times=times,
         trace=trace,
+        peak_mem_kb=peak_kb,
     )
 
 
@@ -376,6 +416,7 @@ def linear_scan_min(
     note_fn: Callable[[int, bool], str] | None = None,
     record_trace: bool = True,
     max_trace: int = 200,
+    measure_memory: bool = False,
 ) -> SolveResult:
     """Naive linear probing: x = LO, LO+1, ... until first True (capped cleanly if needed)."""
     t0 = time.perf_counter()
@@ -406,6 +447,7 @@ def linear_scan_min(
             note = note_fn(cand, ok) if note_fn else ("First feasible value found" if ok else "Infeasible — increment by 1")
             trace.append(ProbeStep(len(times), cand, cand, hi, ok, c_ms, note))
         if ok:
+            peak_kb = _measure_peak_kb(lambda: linear_scan_min(lo, hi, feasible_fn, max_probes=max_probes, record_trace=False, measure_memory=False)) if measure_memory else None
             return _finalize(
                 algorithm="linear_min",
                 status="OPTIMAL",
@@ -415,9 +457,11 @@ def linear_scan_min(
                 t0=t0,
                 times=times,
                 trace=trace,
+                peak_mem_kb=peak_kb,
             )
 
     if limit >= (hi - lo + 1):
+        peak_kb = _measure_peak_kb(lambda: linear_scan_min(lo, hi, feasible_fn, max_probes=max_probes, record_trace=False, measure_memory=False)) if measure_memory else None
         return _finalize(
             algorithm="linear_min",
             status="INFEASIBLE",
@@ -427,11 +471,13 @@ def linear_scan_min(
             t0=t0,
             times=times,
             trace=trace,
+            peak_mem_kb=peak_kb,
             reason=f"All values in [{lo}, {hi}] are infeasible.",
         )
 
     avg_ms = sum(times) / len(times)
     full_range = hi - lo + 1
+    peak_kb = _measure_peak_kb(lambda: linear_scan_min(lo, hi, feasible_fn, max_probes=max_probes, record_trace=False, measure_memory=False)) if measure_memory else None
     return _finalize(
         algorithm="linear_min",
         status="CAPPED",
@@ -441,6 +487,7 @@ def linear_scan_min(
         t0=t0,
         times=times,
         trace=trace,
+        peak_mem_kb=peak_kb,
         projected_total_ms=avg_ms * full_range,
         reason=f"Stopped at safe cap of {limit:,} probes (full range {full_range:,}).",
     )

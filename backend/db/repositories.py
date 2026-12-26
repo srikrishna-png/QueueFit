@@ -215,11 +215,19 @@ def save_run(name: str, result_dict: dict[str, Any]) -> dict[str, Any]:
     run_id = f"run-{uuid.uuid4().hex[:8]}"
     solve = result_dict.get("solve") or {}
     lin = result_dict.get("linear_compare") or {}
+    opt_calls = solve.get("feasible_calls", 0) or 0
+    lin_calls = lin.get("feasible_calls") if lin else None
+    cut_pct = (
+        round(((lin_calls - opt_calls) / lin_calls) * 100.0, 2)
+        if (lin_calls and lin_calls > 0 and opt_calls >= 0 and lin.get("status") != "CAPPED" and solve.get("algorithm") != "linear_min")
+        else None
+    )
     doc = {
         "run_id": run_id,
         "name": name,
         "algorithm": result_dict.get("algorithm"),
         "status": result_dict.get("status"),
+        "unit": result_dict.get("unit", "min"),
         "job_count": result_dict.get("job_count"),
         "deadline": result_dict.get("deadline"),
         "lo": result_dict.get("lo"),
@@ -227,12 +235,16 @@ def save_run(name: str, result_dict: dict[str, Any]) -> dict[str, Any]:
         "optimal_workers": result_dict.get("optimal_workers"),
         "naive_lower_bound": result_dict.get("naive_lower_bound"),
         "naive_underestimates": result_dict.get("naive_underestimates"),
-        "feasible_calls": solve.get("feasible_calls", 0),
+        "feasible_calls": opt_calls,
         "total_solve_ms": solve.get("total_solve_ms", 0.0),
         "p95_check_ms": solve.get("p95_check_ms", 0.0),
+        "min_check_ms": solve.get("min_check_ms", 0.0),
+        "max_check_ms": solve.get("max_check_ms", 0.0),
         "solves_per_sec": solve.get("solves_per_sec", 0.0),
+        "peak_mem_kb": solve.get("peak_mem_kb"),
+        "check_reduction_pct": cut_pct,
         "utilization_pct": result_dict.get("utilization_pct"),
-        "linear_calls": lin.get("feasible_calls") if lin else None,
+        "linear_calls": lin_calls,
         "linear_status": lin.get("status") if lin else None,
         "created_at": _now_iso(),
         "result": {**result_dict, "schedule": (result_dict.get("schedule") or [])[:120]},
@@ -302,6 +314,9 @@ def get_analytics(*, range_filter: str = "all", status_filter: str = "all") -> d
                                 "infeasible_runs": {"$sum": {"$cond": [{"$eq": ["$status", "INFEASIBLE"]}, 1, 0]}},
                                 "avg_checks": {"$avg": "$feasible_calls"},
                                 "avg_solve_ms": {"$avg": "$total_solve_ms"},
+                                "avg_p95_ms": {"$avg": "$p95_check_ms"},
+                                "avg_peak_mem_kb": {"$avg": "$peak_mem_kb"},
+                                "avg_check_reduction_pct": {"$avg": "$check_reduction_pct"},
                                 "avg_utilization_pct": {
                                     "$avg": {
                                         "$cond": [
@@ -313,6 +328,19 @@ def get_analytics(*, range_filter: str = "all", status_filter: str = "all") -> d
                                 },
                             }
                         }
+                    ],
+                    "by_algorithm": [
+                        {
+                            "$group": {
+                                "_id": "$algorithm",
+                                "count": {"$sum": 1},
+                                "avg_checks": {"$avg": "$feasible_calls"},
+                                "avg_ms": {"$avg": "$total_solve_ms"},
+                                "avg_p95_ms": {"$avg": "$p95_check_ms"},
+                                "avg_peak_mem_kb": {"$avg": "$peak_mem_kb"},
+                            }
+                        },
+                        {"$sort": {"count": -1}},
                     ],
                     "outcomes": [{"$group": {"_id": "$status", "count": {"$sum": 1}}}],
                     "size_buckets": [
@@ -347,6 +375,17 @@ def get_analytics(*, range_filter: str = "all", status_filter: str = "all") -> d
                 bucket_map["51-500"] += b["count"]
             else:
                 bucket_map[">500"] += b["count"]
+        by_algo = [
+            {
+                "algorithm": row["_id"] or "unknown",
+                "count": int(row["count"]),
+                "avg_checks": round(float(row.get("avg_checks") or 0.0), 2),
+                "avg_ms": round(float(row.get("avg_ms") or 0.0), 3),
+                "avg_p95_ms": round(float(row.get("avg_p95_ms") or 0.0), 4),
+                "avg_peak_mem_kb": round(float(row["avg_peak_mem_kb"]), 2) if row.get("avg_peak_mem_kb") is not None else None,
+            }
+            for row in (facet.get("by_algorithm") or [])
+        ]
         return {
             "storage_mode": "mongo",
             "total_runs": int(s.get("total_runs") or 0),
@@ -354,7 +393,11 @@ def get_analytics(*, range_filter: str = "all", status_filter: str = "all") -> d
             "infeasible_runs": int(s.get("infeasible_runs") or 0),
             "avg_checks": round(float(s.get("avg_checks") or 0.0), 2),
             "avg_solve_ms": round(float(s.get("avg_solve_ms") or 0.0), 2),
+            "avg_p95_ms": round(float(s.get("avg_p95_ms") or 0.0), 4),
+            "avg_peak_mem_kb": round(float(s["avg_peak_mem_kb"]), 2) if s.get("avg_peak_mem_kb") is not None else None,
+            "avg_check_reduction_pct": round(float(s["avg_check_reduction_pct"]), 2) if s.get("avg_check_reduction_pct") is not None else None,
             "avg_utilization_pct": round(float(s.get("avg_utilization_pct") or 0.0), 1),
+            "by_algorithm": by_algo,
             "outcomes": outcomes,
             "size_buckets": bucket_map,
             "runs": facet.get("runs") or [],
@@ -403,7 +446,11 @@ def get_analytics(*, range_filter: str = "all", status_filter: str = "all") -> d
             "infeasible_runs": 0,
             "avg_checks": 0.0,
             "avg_solve_ms": 0.0,
+            "avg_p95_ms": 0.0,
+            "avg_peak_mem_kb": None,
+            "avg_check_reduction_pct": None,
             "avg_utilization_pct": 0.0,
+            "by_algorithm": [],
             "outcomes": outcomes,
             "size_buckets": buckets,
             "runs": [],
@@ -411,6 +458,24 @@ def get_analytics(*, range_filter: str = "all", status_filter: str = "all") -> d
     opt_runs = [r for r in filtered if r["status"] == "OPTIMAL"]
     inf_runs = [r for r in filtered if r["status"] == "INFEASIBLE"]
     utils = [r["utilization_pct"] for r in opt_runs if r.get("utilization_pct") is not None]
+    mems = [r["peak_mem_kb"] for r in filtered if r.get("peak_mem_kb") is not None]
+    cuts = [r["check_reduction_pct"] for r in filtered if r.get("check_reduction_pct") is not None]
+    algo_groups: dict[str, list[dict[str, Any]]] = {}
+    for r in filtered:
+        algo_groups.setdefault(r.get("algorithm") or "unknown", []).append(r)
+    by_algo = []
+    for a_name, grp in sorted(algo_groups.items(), key=lambda kv: -len(kv[1])):
+        g_mems = [x["peak_mem_kb"] for x in grp if x.get("peak_mem_kb") is not None]
+        by_algo.append(
+            {
+                "algorithm": a_name,
+                "count": len(grp),
+                "avg_checks": round(sum(x.get("feasible_calls", 0) for x in grp) / len(grp), 2),
+                "avg_ms": round(sum(x.get("total_solve_ms", 0.0) for x in grp) / len(grp), 3),
+                "avg_p95_ms": round(sum(x.get("p95_check_ms", 0.0) for x in grp) / len(grp), 4),
+                "avg_peak_mem_kb": round(sum(g_mems) / len(g_mems), 2) if g_mems else None,
+            }
+        )
     return {
         "storage_mode": mode,
         "total_runs": total,
@@ -418,7 +483,11 @@ def get_analytics(*, range_filter: str = "all", status_filter: str = "all") -> d
         "infeasible_runs": len(inf_runs),
         "avg_checks": round(sum(r.get("feasible_calls", 0) for r in filtered) / total, 2),
         "avg_solve_ms": round(sum(r.get("total_solve_ms", 0.0) for r in filtered) / total, 2),
+        "avg_p95_ms": round(sum(r.get("p95_check_ms", 0.0) for r in filtered) / total, 4),
+        "avg_peak_mem_kb": round(sum(mems) / len(mems), 2) if mems else None,
+        "avg_check_reduction_pct": round(sum(cuts) / len(cuts), 2) if cuts else None,
         "avg_utilization_pct": round(sum(utils) / len(utils), 1) if utils else 0.0,
+        "by_algorithm": by_algo,
         "outcomes": outcomes,
         "size_buckets": buckets,
         "runs": filtered,

@@ -266,6 +266,7 @@ def solve_worker_pool(
     include_trace: bool = True,
     include_schedule: bool = True,
     include_strip: bool = True,
+    measure_memory: bool = True,
 ) -> WorkerPoolResult:
     """Solve Batch-Queue Concurrency Sizing with validation, proof, naive trap check, and Gantt data."""
     t0 = time.perf_counter()
@@ -399,11 +400,11 @@ def solve_worker_pool(
         return _build_note(clean, T, k, ok)
 
     if algorithm == "exponential_min":
-        solve_res = exponential_search_min(eff_lo, eff_hi, fn, note_fn=note if include_trace else None, record_trace=include_trace)
+        solve_res = exponential_search_min(eff_lo, eff_hi, fn, note_fn=note if include_trace else None, record_trace=include_trace, measure_memory=measure_memory)
     elif algorithm == "linear_min":
-        solve_res = linear_scan_min(eff_lo, eff_hi, fn, max_probes=max_linear_probes, note_fn=note if include_trace else None, record_trace=include_trace)
+        solve_res = linear_scan_min(eff_lo, eff_hi, fn, max_probes=max_linear_probes, note_fn=note if include_trace else None, record_trace=include_trace, measure_memory=measure_memory)
     else:
-        solve_res = binary_search_min(eff_lo, eff_hi, fn, note_fn=note if include_trace else None, record_trace=include_trace)
+        solve_res = binary_search_min(eff_lo, eff_hi, fn, note_fn=note if include_trace else None, record_trace=include_trace, measure_memory=measure_memory)
 
     # Handle structural single-job > T explicitly in reason & proof
     if max_job > T:
@@ -426,6 +427,7 @@ def solve_worker_pool(
             proof={
                 "hi_feasible": False,
                 "single_job_exceeds_deadline": True,
+                "exact_match": True,
                 "offending_job_index": off_idx,
                 "offending_job_duration": clean[off_idx],
                 "note": (
@@ -474,6 +476,7 @@ def solve_worker_pool(
             proof={
                 "hi_feasible": False,
                 "single_job_exceeds_deadline": False,
+                "exact_match": True,
                 "note": f"Even HI={eff_hi} workers cannot finish all {m} jobs within T={T}.",
             },
             utilization_pct=None,
@@ -579,9 +582,9 @@ def compare_fifo_vs_lpt(
             "note": "Single job exceeds deadline T — reordering cannot help.",
         }
     eff_hi = hi if (hi is not None and hi >= 1) else m
-    fifo = solve_worker_pool(durations, deadline, lo=lo, hi=eff_hi, include_trace=False, include_schedule=False, include_strip=False)
+    fifo = solve_worker_pool(durations, deadline, lo=lo, hi=eff_hi, include_trace=False, include_schedule=False, include_strip=False, measure_memory=False)
     lpt_durs = sorted(durations, reverse=True)
-    lpt = solve_worker_pool(lpt_durs, deadline, lo=lo, hi=eff_hi, include_trace=False, include_schedule=False, include_strip=False)
+    lpt = solve_worker_pool(lpt_durs, deadline, lo=lo, hi=eff_hi, include_trace=False, include_schedule=False, include_strip=False, measure_memory=False)
     saved = (
         max(0, (fifo.optimal_workers or 0) - (lpt.optimal_workers or 0))
         if (fifo.status == "OPTIMAL" and lpt.status == "OPTIMAL")

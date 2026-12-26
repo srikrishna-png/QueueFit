@@ -87,3 +87,16 @@ def test_simulation_gantt_consistency():
     assert sim3.feasible is True
     assert sim3.makespan == 40
     assert len(sim3.schedule or []) == 3
+
+
+def test_memory_and_check_latency_metrics():
+    res = solve_worker_pool([40, 40, 40], 60, lo=1, hi=5, measure_memory=True)
+    assert res.status == "OPTIMAL"
+    assert res.solve is not None
+    assert res.solve.peak_mem_kb is not None and res.solve.peak_mem_kb > 0
+    assert res.solve.min_check_ms <= res.solve.avg_check_ms <= res.solve.max_check_ms
+
+    trap = solve_worker_pool([90, 20, 20], 60, lo=1, hi=5, measure_memory=True)
+    assert trap.status == "INFEASIBLE"
+    assert trap.proof is not None and trap.proof["exact_match"] is True
+    assert trap.solve is not None and trap.solve.peak_mem_kb is not None

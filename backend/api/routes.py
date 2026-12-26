@@ -9,7 +9,7 @@ from typing import Any, Literal
 
 from fastapi import APIRouter, File, HTTPException, Response, UploadFile
 from fastapi.responses import FileResponse
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, StrictInt
 
 from ..algo import (
     EDGE_CASE_PRESETS,
@@ -45,54 +45,64 @@ CHARTS_DIR = ROOT / "benchmarks" / "charts"
 router = APIRouter(prefix="/api", tags=["queuefit"])
 
 
+def _csv_safe(value: Any) -> str:
+    """Prevent spreadsheet formula injection in exported CSV cells."""
+    s = str(value if value is not None else "")
+    if s and s[0] in ("=", "+", "-", "@", "\t", "\r"):
+        s = "'" + s
+    return '"' + s.replace('"', '""') + '"'
+
+
 class OptimizeRequest(BaseModel):
     workload_id: str | None = None
     name: str | None = None
-    durations: list[int] | None = None
+    durations: list[StrictInt] | None = None
     labels: list[str] | None = None
-    deadline: int = Field(default=60)
-    lo: int | None = None
-    hi: int | None = None
+    deadline: StrictInt = Field(default=60)
+    lo: StrictInt | None = None
+    hi: StrictInt | None = None
+    unit: str = "min"
     algorithm: Literal["binary_min", "exponential_min", "linear_min"] = "binary_min"
     compare_linear: bool = True
     persist_run: bool = True
+    measure_memory: bool = True
 
 
 class WhatIfRequest(BaseModel):
-    durations: list[int]
+    durations: list[StrictInt]
     labels: list[str] | None = None
-    deadline: int
-    workers: int
+    deadline: StrictInt
+    workers: StrictInt
 
 
 class GenerateRequest(BaseModel):
     name: str = "Generated Queue"
-    num_jobs: int = Field(default=50, ge=1, le=50_000)
+    num_jobs: StrictInt = Field(default=50, ge=1, le=50_000)
     distribution: Literal["uniform", "skewed", "bimodal", "equal", "exact_target"] = "uniform"
-    min_dur: int = Field(default=5, ge=1)
-    max_dur: int = Field(default=60, ge=1)
-    deadline: int = Field(default=120, ge=1)
-    target_workers: int | None = Field(default=None, ge=1)
-    seed: int = 42
+    min_dur: StrictInt = Field(default=5, ge=1)
+    max_dur: StrictInt = Field(default=60, ge=1)
+    deadline: StrictInt = Field(default=120, ge=1)
+    target_workers: StrictInt | None = Field(default=None, ge=1)
+    seed: StrictInt = 42
     save: bool = True
 
 
 class SaveWorkloadRequest(BaseModel):
     name: str = Field(min_length=1, max_length=120)
-    durations: list[int]
+    durations: list[StrictInt]
     labels: list[str] | None = None
-    deadline: int = Field(ge=1)
-    lo: int | None = None
-    hi: int | None = None
+    deadline: StrictInt = Field(ge=1)
+    lo: StrictInt | None = None
+    hi: StrictInt | None = None
     category: str = "Custom"
     description: str = ""
     unit: str = "min"
 
 
 class SensitivityRequest(BaseModel):
-    durations: list[int]
-    base_deadline: int = Field(ge=1)
-    steps: int = Field(default=9, ge=3, le=20)
+    durations: list[StrictInt]
+    base_deadline: StrictInt = Field(ge=1)
+    steps: StrictInt = Field(default=9, ge=3, le=20)
 
 
 class CompareRunsRequest(BaseModel):
@@ -100,15 +110,15 @@ class CompareRunsRequest(BaseModel):
 
 
 class MiniBenchmarkRequest(BaseModel):
-    num_jobs: int = Field(default=5_000, ge=50, le=20_000)
-    range_hi: int = Field(default=100_000, ge=100, le=1_000_000)
-    target_workers: int = Field(default=1_000, ge=1, le=20_000)
+    num_jobs: StrictInt = Field(default=5_000, ge=50, le=20_000)
+    range_hi: StrictInt = Field(default=100_000, ge=100, le=1_000_000)
+    target_workers: StrictInt = Field(default=1_000, ge=1, le=20_000)
 
 
 class FuzzRequest(BaseModel):
-    num_cases: int = Field(default=300, ge=10, le=2_000)
-    seed: int = 42
-    max_jobs: int = Field(default=25, ge=2, le=60)
+    num_cases: StrictInt = Field(default=300, ge=10, le=2_000)
+    seed: StrictInt = 42
+    max_jobs: StrictInt = Field(default=25, ge=2, le=60)
 
 
 @router.get("/health")
@@ -134,6 +144,7 @@ def optimize(req: OptimizeRequest, response: Response) -> dict[str, Any]:
     labels = req.labels
     run_name = req.name or "Custom Queue"
     durations = req.durations
+    unit = req.unit or "min"
 
     if req.workload_id:
         meta, loaded_durs, loaded_labels = get_workload(req.workload_id)
@@ -142,6 +153,7 @@ def optimize(req: OptimizeRequest, response: Response) -> dict[str, Any]:
         durations = loaded_durs
         labels = loaded_labels
         run_name = req.name or meta["name"]
+        unit = meta.get("unit") or unit
     elif durations is None:
         raise HTTPException(status_code=422, detail="Provide either workload_id or durations.")
 
@@ -161,9 +173,11 @@ def optimize(req: OptimizeRequest, response: Response) -> dict[str, Any]:
         include_trace=True,
         include_schedule=True,
         include_strip=True,
+        measure_memory=req.measure_memory,
     )
     payload = res.to_dict(include_trace=True)
     payload["name"] = run_name
+    payload["unit"] = unit
     payload["workload_id"] = req.workload_id
     payload["db_load_ms"] = round(db_ms, 2)
     # Include inline inputs + sensitivity curve + FIFO vs LPT insight (when <= 300 jobs)
@@ -207,6 +221,7 @@ def _compute_sensitivity(durations: list[int], base_deadline: int, *, steps: int
             include_trace=False,
             include_schedule=False,
             include_strip=False,
+            measure_memory=False,
         )
         pts.append(
             {
@@ -231,6 +246,8 @@ def api_sensitivity(req: SensitivityRequest) -> dict[str, Any]:
 def what_if(req: WhatIfRequest) -> dict[str, Any]:
     if req.deadline <= 0 or req.workers <= 0:
         raise HTTPException(status_code=422, detail="Deadline and workers must be positive integers.")
+    if any(d < 0 for d in req.durations):
+        raise HTTPException(status_code=422, detail="Durations cannot be negative.")
     sim = simulate_worker_pool(req.durations, req.deadline, req.workers, labels=req.labels, include_schedule=True)
     return {
         "feasible": sim.feasible,
@@ -348,15 +365,25 @@ async def api_upload_workload(file: UploadFile = File(...), deadline: int = 60, 
     durs: list[int] = []
     lbls: list[str] = []
     if text.startswith("[") or text.startswith("{"):
-        parsed = json.loads(text)
-        arr = parsed.get("durations", []) if isinstance(parsed, dict) else parsed
-        for i, v in enumerate(arr):
-            if isinstance(v, dict):
-                durs.append(int(v["duration"]))
-                lbls.append(str(v.get("label") or f"Job #{i + 1}"))
-            else:
-                durs.append(int(v))
-                lbls.append(f"Job #{i + 1}")
+        try:
+            parsed = json.loads(text)
+            arr = parsed.get("durations", []) if isinstance(parsed, dict) else parsed
+            if not isinstance(arr, list):
+                raise ValueError("Expected JSON array of integer durations.")
+            for i, v in enumerate(arr):
+                if isinstance(v, dict):
+                    raw_d = v["duration"]
+                    if isinstance(raw_d, bool) or not isinstance(raw_d, int):
+                        raise ValueError(f"Item #{i + 1} duration must be an integer.")
+                    durs.append(raw_d)
+                    lbls.append(str(v.get("label") or f"Job #{i + 1}"))
+                else:
+                    if isinstance(v, bool) or not isinstance(v, int):
+                        raise ValueError(f"Item #{i + 1} duration must be an integer.")
+                    durs.append(v)
+                    lbls.append(f"Job #{i + 1}")
+        except (json.JSONDecodeError, ValueError, TypeError, KeyError) as exc:
+            raise HTTPException(status_code=422, detail=f"Invalid JSON workload file: {exc}") from exc
     else:
         for i, line in enumerate(text.splitlines()):
             parts = [p.strip() for p in line.replace(";", ",").split(",") if p.strip()]
@@ -418,8 +445,7 @@ def api_export_run(run_id: str, format: Literal["json", "csv"] = "json"):
         res = doc.get("result") or {}
         lines = ["step,lo,mid,hi,feasible,check_ms,note"]
         for s in (res.get("solve") or {}).get("trace") or []:
-            note = str(s.get("note", "")).replace('"', '""')
-            lines.append(f'{s["step"]},{s["lo"]},{s["mid"]},{s["hi"]},{s["feasible"]},{s["check_ms"]},"{note}"')
+            lines.append(f'{s["step"]},{s["lo"]},{s["mid"]},{s["hi"]},{s["feasible"]},{s["check_ms"]},{_csv_safe(s.get("note", ""))}')
         return Response(
             content="\n".join(lines),
             media_type="text/csv",
@@ -482,8 +508,8 @@ def api_benchmark_chart(name: str):
 def api_run_mini_benchmark(req: MiniBenchmarkRequest) -> dict[str, Any]:
     target = min(req.num_jobs, req.target_workers, req.range_hi)
     durs, T = generate_target_worker_workload(req.num_jobs, target, deadline=max(req.num_jobs, 20_000))
-    b = solve_worker_pool(durs, T, lo=1, hi=req.range_hi, algorithm="binary_min", compare_linear=True, max_linear_probes=1_000, include_trace=False, include_schedule=False, include_strip=False)
-    e = solve_worker_pool(durs, T, lo=1, hi=req.range_hi, algorithm="exponential_min", compare_linear=False, include_trace=False, include_schedule=False, include_strip=False)
+    b = solve_worker_pool(durs, T, lo=1, hi=req.range_hi, algorithm="binary_min", compare_linear=True, max_linear_probes=1_000, include_trace=False, include_schedule=False, include_strip=False, measure_memory=True)
+    e = solve_worker_pool(durs, T, lo=1, hi=req.range_hi, algorithm="exponential_min", compare_linear=False, include_trace=False, include_schedule=False, include_strip=False, measure_memory=True)
     return {
         "num_jobs": req.num_jobs,
         "range_hi": req.range_hi,

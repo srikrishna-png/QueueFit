@@ -16,7 +16,7 @@ export async function apiFetch(path, { method = "GET", body, isForm = false, sig
     let msg = `HTTP ${res.status}`;
     try {
       const err = await res.json();
-      msg = err.detail || JSON.stringify(err);
+      msg = typeof err.detail === "string" ? err.detail : err.detail ? JSON.stringify(err.detail) : JSON.stringify(err);
     } catch {
       msg = (await res.text()) || msg;
     }
@@ -24,4 +24,21 @@ export async function apiFetch(path, { method = "GET", body, isForm = false, sig
   }
   const data = await res.json();
   return { data, clientMs, serverTiming };
+}
+
+export function csvSafe(val) {
+  if (val === null || val === undefined) return "";
+  let s = String(val);
+  if (s && ["=", "+", "-", "@", "\t", "\r"].includes(s[0])) s = `'${s}`;
+  if (/[",\n\r]/.test(s)) return `"${s.replaceAll('"', '""')}"`;
+  return s;
+}
+
+export function downloadTextFile(filename, content, mime = "text/csv") {
+  const url = URL.createObjectURL(new Blob([content], { type: mime }));
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = filename;
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
 }

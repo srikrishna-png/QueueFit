@@ -3,13 +3,16 @@
 from __future__ import annotations
 
 import math
+import os
+from pathlib import Path
 from typing import Any
 
-from fastapi import FastAPI, Request
+from fastapi import FastAPI, HTTPException, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.middleware.gzip import GZipMiddleware
-from fastapi.responses import JSONResponse
+from fastapi.responses import FileResponse, JSONResponse
+from fastapi.staticfiles import StaticFiles
 
 from .api.routes import router
 
@@ -44,6 +47,22 @@ def create_app() -> FastAPI:
         return JSONResponse(status_code=422, content={"detail": _scrub_nonfinite(exc.errors())})
 
     app.include_router(router)
+
+    dist_dir = Path(__file__).resolve().parent.parent / "frontend" / "dist"
+    if not os.getenv("VERCEL") and (dist_dir / "index.html").is_file():
+        if (dist_dir / "assets").is_dir():
+            app.mount("/assets", StaticFiles(directory=dist_dir / "assets"), name="assets")
+
+        @app.get("/{full_path:path}", include_in_schema=False)
+        def serve_spa(full_path: str):
+            if full_path.startswith("api/") or full_path == "api" or full_path in ("docs", "redoc", "openapi.json"):
+                raise HTTPException(status_code=404, detail="Not found")
+            dist_root = dist_dir.resolve()
+            target = (dist_dir / full_path).resolve()
+            if full_path and target.is_relative_to(dist_root) and target.is_file():
+                return FileResponse(target)
+            return FileResponse(dist_dir / "index.html")
+
     return app
 
 

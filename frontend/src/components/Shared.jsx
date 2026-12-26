@@ -76,11 +76,11 @@ export function RangeBar({ lo, mid, hi, domainLo, domainHi, feasible }) {
       </div>
       <div className="relative h-6 rounded-full bg-slate-500/15 overflow-hidden">
         <div
-          className="absolute top-0 bottom-0 bg-indigo-500/35 border-x border-indigo-400 transition-all duration-200"
+          className="absolute top-0 bottom-0 bg-indigo-500/35 border-x border-indigo-400 transition-all duration-75"
           style={{ left: `${leftPct}%`, width: `${widthPct}%` }}
         />
         <div
-          className={`absolute top-1 bottom-1 w-2.5 -ml-1 rounded-full transition-all duration-200 ${
+          className={`absolute top-1 bottom-1 w-2.5 -ml-1 rounded-full transition-all duration-75 ${
             feasible ? "bg-emerald-400 shadow-[0_0_10px_#34d399]" : "bg-rose-400 shadow-[0_0_10px_#fb7185]"
           }`}
           style={{ left: `${midPct}%` }}

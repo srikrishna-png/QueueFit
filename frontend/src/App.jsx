@@ -4,14 +4,33 @@ import { ALL_NAV_ITEMS, Sidebar } from "./components/Sidebar.jsx";
 import { TopBar } from "./components/TopBar.jsx";
 import OptimizerTab from "./tabs/OptimizerTab.jsx";
 
-const TimelineTab = lazy(() => import("./tabs/TimelineTab.jsx"));
-const TraceTab = lazy(() => import("./tabs/TraceTab.jsx"));
-const BenchmarksTab = lazy(() => import("./tabs/BenchmarksTab.jsx"));
-const EdgeCasesTab = lazy(() => import("./tabs/EdgeCasesTab.jsx"));
-const DatasetStudioTab = lazy(() => import("./tabs/DatasetStudioTab.jsx"));
-const RunComparisonTab = lazy(() => import("./tabs/RunComparisonTab.jsx"));
-const HistoryAnalyticsTab = lazy(() => import("./tabs/HistoryAnalyticsTab.jsx"));
-const DocsTab = lazy(() => import("./tabs/DocsTab.jsx"));
+function lazyWithReload(importer) {
+  return lazy(() =>
+    importer().catch((err) => {
+      const msg = String(err?.message || err);
+      const isChunkError = /dynamically imported module|Loading chunk|ChunkLoadError/i.test(msg);
+      if (isChunkError && typeof window !== "undefined") {
+        const key = "qf_chunk_reloaded";
+        if (!sessionStorage.getItem(key)) {
+          sessionStorage.setItem(key, "1");
+          window.location.reload();
+          return new Promise(() => {});
+        }
+        sessionStorage.removeItem(key);
+      }
+      throw err;
+    })
+  );
+}
+
+const TimelineTab = lazyWithReload(() => import("./tabs/TimelineTab.jsx"));
+const TraceTab = lazyWithReload(() => import("./tabs/TraceTab.jsx"));
+const BenchmarksTab = lazyWithReload(() => import("./tabs/BenchmarksTab.jsx"));
+const EdgeCasesTab = lazyWithReload(() => import("./tabs/EdgeCasesTab.jsx"));
+const DatasetStudioTab = lazyWithReload(() => import("./tabs/DatasetStudioTab.jsx"));
+const RunComparisonTab = lazyWithReload(() => import("./tabs/RunComparisonTab.jsx"));
+const HistoryAnalyticsTab = lazyWithReload(() => import("./tabs/HistoryAnalyticsTab.jsx"));
+const DocsTab = lazyWithReload(() => import("./tabs/DocsTab.jsx"));
 
 class TabErrorBoundary extends React.Component {
   constructor(props) {
@@ -42,8 +61,8 @@ class TabErrorBoundary extends React.Component {
 }
 
 export default function App() {
-  const [dark, setDark] = useState(true);
-  const [collapsed, setCollapsed] = useState(false);
+  const [dark, setDark] = useState(() => localStorage.getItem("queuefit_theme") !== "light");
+  const [collapsed, setCollapsed] = useState(() => typeof window !== "undefined" && window.innerWidth < 1024);
   const [activeTab, setActiveTab] = useState("optimizer");
   const [health, setHealth] = useState(null);
   const [storageWarning, setStorageWarning] = useState("");
@@ -52,8 +71,21 @@ export default function App() {
   const [lastResult, setLastResult] = useState(null);
 
   useEffect(() => {
-    document.documentElement.classList.toggle("dark", dark);
+    const root = document.documentElement;
+    root.classList.add("theme-switching");
+    root.classList.toggle("dark", dark);
+    localStorage.setItem("queuefit_theme", dark ? "dark" : "light");
+    const raf = requestAnimationFrame(() => root.classList.remove("theme-switching"));
+    return () => cancelAnimationFrame(raf);
   }, [dark]);
+
+  useEffect(() => {
+    const onResize = () => {
+      if (window.innerWidth < 1024) setCollapsed(true);
+    };
+    window.addEventListener("resize", onResize);
+    return () => window.removeEventListener("resize", onResize);
+  }, []);
 
   const refreshWorkloads = async () => {
     try {

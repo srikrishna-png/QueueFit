@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from "react";
-import { Award, GitCompare } from "lucide-react";
-import { apiFetch } from "../api/client.js";
+import { Award, Download, GitCompare } from "lucide-react";
+import { apiFetch, csvSafe, downloadTextFile } from "../api/client.js";
 import { StatusPill } from "../components/Shared.jsx";
 
 export default function RunComparisonTab() {
@@ -28,6 +28,15 @@ export default function RunComparisonTab() {
   const speedup = best && worst && best.feasible_calls > 0 ? (worst.feasible_calls / best.feasible_calls).toFixed(1) : null;
   const maxChecks = Math.max(1, ...selected.map((r) => r.feasible_calls || 1));
 
+  const exportCsv = () => {
+    if (!selected.length) return;
+    const hdr = "run_id,name,algorithm,status,optimal_workers,feasible_calls,total_solve_ms,p95_check_ms,solves_per_sec,peak_mem_kb,utilization_pct\n";
+    const rows = selected
+      .map((r) => [r.run_id, r.name, r.algorithm, r.status, r.optimal_workers, r.feasible_calls, r.total_solve_ms, r.p95_check_ms, r.solves_per_sec, r.peak_mem_kb, r.utilization_pct].map(csvSafe).join(","))
+      .join("\n");
+    downloadTextFile("queuefit_run_comparison.csv", hdr + rows, "text/csv");
+  };
+
   return (
     <div className="space-y-4">
       <div className="card p-5 flex flex-wrap items-center justify-between gap-3">
@@ -37,11 +46,18 @@ export default function RunComparisonTab() {
           </h2>
           <p className="text-xs text-[var(--text-secondary)]">Select 2 to 4 saved runs to compare feasibility checks, runtime, and optimality.</p>
         </div>
-        {selected.length >= 2 && speedup && (
-          <div className="px-4 py-2 rounded-xl bg-emerald-500/15 border border-emerald-500/35 text-xs font-mono text-emerald-700 dark:text-emerald-400 font-bold">
-            {speedup}× Fewer Checks ({Math.round((1 - best.feasible_calls / Math.max(1, worst.feasible_calls)) * 100)}% cut)
-          </div>
-        )}
+        <div className="flex items-center gap-2 flex-wrap">
+          {selected.length >= 2 && speedup && (
+            <div className="px-4 py-2 rounded-xl bg-emerald-500/15 border border-emerald-500/35 text-xs font-mono text-emerald-700 dark:text-emerald-400 font-bold">
+              {speedup}× Fewer Checks ({Math.round((1 - best.feasible_calls / Math.max(1, worst.feasible_calls)) * 100)}% cut)
+            </div>
+          )}
+          {selected.length > 0 && (
+            <button type="button" onClick={exportCsv} className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl surface-subtle border border-[var(--border-color)] text-xs font-semibold hover:opacity-80">
+              <Download size={12} /> CSV
+            </button>
+          )}
+        </div>
       </div>
 
       {/* Selector Chips */}

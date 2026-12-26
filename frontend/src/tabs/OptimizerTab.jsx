@@ -63,14 +63,19 @@ export default function OptimizerTab({
   }, []);
 
   const parseManualDurations = () => {
-    const parsed = durationsText
+    const tokens = durationsText
       .split(/[\s,;]+/)
       .map((t) => t.trim())
-      .filter(Boolean)
-      .map((t) => Number(t));
-    if (parsed.length === 0) throw new Error("Enter at least one job duration.");
-    if (parsed.some((n) => !Number.isInteger(n))) {
-      throw new Error("All durations must be whole integers (e.g. 90, 20, 20).");
+      .filter(Boolean);
+    if (tokens.length === 0) throw new Error("Enter at least one job duration.");
+    const parsed = [];
+    for (let i = 0; i < tokens.length; i += 1) {
+      if (!/^\d+$/.test(tokens[i])) {
+        throw new Error(`Invalid duration "${tokens[i]}" at position ${i + 1}. Use non-negative integers like 90, 20, 20.`);
+      }
+      const n = Number(tokens[i]);
+      if (!Number.isSafeInteger(n)) throw new Error(`Duration "${tokens[i]}" is out of range.`);
+      parsed.push(n);
     }
     const labels = labelsText
       .split(",")
@@ -82,13 +87,31 @@ export default function OptimizerTab({
   const runOptimize = async (opts = {}) => {
     setError("");
     if (!opts.preserveNotice) setNotice("");
-    setLoading(true);
     const useMode = opts.mode ?? mode;
     const useId = opts.workloadId ?? selectedId;
     const useAlgo = opts.algorithm ?? algorithm;
     const useDeadline = Number(opts.deadline ?? deadline);
     const useLo = (opts.lo ?? lo) === "" ? null : Number(opts.lo ?? lo);
     const useHi = (opts.hi ?? hi) === "" ? null : Number(opts.hi ?? hi);
+
+    if (!Number.isInteger(useDeadline) || useDeadline < 1) {
+      setError("Deadline T must be a positive whole integer (≥ 1).");
+      return;
+    }
+    if (useLo !== null && (!Number.isInteger(useLo) || useLo < 1)) {
+      setError("Search LO must be a positive integer (≥ 1).");
+      return;
+    }
+    if (useHi !== null && (!Number.isInteger(useHi) || useHi < 1)) {
+      setError("Search HI must be a positive integer (≥ 1).");
+      return;
+    }
+    if (useLo !== null && useHi !== null && useLo > useHi) {
+      setError(`Search LO (${useLo}) cannot exceed Search HI (${useHi}).`);
+      return;
+    }
+
+    setLoading(true);
 
     try {
       const body = {
@@ -252,14 +275,14 @@ export default function OptimizerTab({
             <button
               type="button"
               onClick={() => { setMode("preset"); setShowSaveForm(false); }}
-              className={`px-3 py-1 rounded-lg transition ${mode === "preset" ? "qf-gradient text-white" : "text-[var(--text-secondary)]"}`}
+              className={`px-3 py-1 rounded-lg transition whitespace-nowrap ${mode === "preset" ? "qf-gradient text-white" : "text-[var(--text-secondary)]"}`}
             >
               Preset Queue
             </button>
             <button
               type="button"
               onClick={() => setMode("manual")}
-              className={`px-3 py-1 rounded-lg transition ${mode === "manual" ? "qf-gradient text-white" : "text-[var(--text-secondary)]"}`}
+              className={`px-3 py-1 rounded-lg transition whitespace-nowrap ${mode === "manual" ? "qf-gradient text-white" : "text-[var(--text-secondary)]"}`}
             >
               Manual Input
             </button>
@@ -484,7 +507,7 @@ export default function OptimizerTab({
           value={lastResult?.solve?.peak_mem_kb != null ? `${lastResult.solve.peak_mem_kb.toFixed(2)} KB` : "–"}
           sub={
             lastResult?.solve
-              ? `min ${lastResult.solve.min_check_ms.toFixed(3)} · max ${lastResult.solve.max_check_ms.toFixed(3)} ms`
+              ? `${lastResult.solve.min_check_ms.toFixed(3)}–${lastResult.solve.max_check_ms.toFixed(3)} ms`
               : "tracemalloc peak"
           }
           icon={Cpu}
@@ -532,7 +555,12 @@ export default function OptimizerTab({
               </p>
             </div>
             {lastResult?.utilization_pct != null && (
-              <DonutRing pct={lastResult.utilization_pct} label="Worker Fill" sub={`${lastResult.slack ?? 0} ${unit} slack`} />
+              <DonutRing
+                pct={lastResult.utilization_pct}
+                feasible={lastResult.status === "OPTIMAL"}
+                label="Worker Fill"
+                sub={`${lastResult.slack ?? 0} ${unit} slack`}
+              />
             )}
           </div>
 

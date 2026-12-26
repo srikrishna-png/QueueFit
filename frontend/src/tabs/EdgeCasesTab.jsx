@@ -6,9 +6,11 @@ import { ErrorBanner, StatusPill } from "../components/Shared.jsx";
 export default function EdgeCasesTab() {
   const [cases, setCases] = useState([]);
   const [summary, setSummary] = useState(null);
+  const [suiteMs, setSuiteMs] = useState(null);
   const [fuzzNum, setFuzzNum] = useState(300);
   const [fuzzSeed, setFuzzSeed] = useState(42);
   const [fuzzRes, setFuzzRes] = useState(null);
+  const [fuzzMs, setFuzzMs] = useState(null);
   const [running, setRunning] = useState(false);
   const [fuzzing, setFuzzing] = useState(false);
   const [error, setError] = useState("");
@@ -16,10 +18,12 @@ export default function EdgeCasesTab() {
   const runAll = async () => {
     setError("");
     setRunning(true);
+    const t0 = performance.now();
     try {
       const { data } = await apiFetch("/api/edge-cases/run", { method: "POST" });
       setSummary(data);
       setCases(data.cases || []);
+      setSuiteMs(performance.now() - t0);
     } catch (err) {
       setError(err.message);
     } finally {
@@ -34,12 +38,14 @@ export default function EdgeCasesTab() {
   const runFuzz = async () => {
     setError("");
     setFuzzing(true);
+    const t0 = performance.now();
     try {
       const { data } = await apiFetch("/api/edge-cases/fuzz", {
         method: "POST",
         body: { num_cases: Number(fuzzNum), seed: Number(fuzzSeed), max_jobs: 25 },
       });
       setFuzzRes(data);
+      setFuzzMs(performance.now() - t0);
     } catch (err) {
       setError(err.message);
     } finally {
@@ -63,7 +69,7 @@ export default function EdgeCasesTab() {
         <div className="flex items-center gap-3">
           {summary && (
             <span className={`text-xs font-bold font-mono px-3 py-1 rounded-full border ${summary.failed === 0 ? "bg-emerald-500/15 text-emerald-700 dark:text-emerald-400 border-emerald-500/35" : "bg-rose-500/15 text-rose-700 dark:text-rose-400 border-rose-500/35"}`}>
-              {summary.passed} / {summary.total} PASSED
+              {summary.passed} / {summary.total} PASSED{suiteMs != null ? ` · ${suiteMs.toFixed(1)} ms` : ""}
             </span>
           )}
           <button type="button" disabled={running} onClick={runAll} className="px-4 py-2 rounded-xl qf-gradient text-white text-xs font-bold inline-flex items-center gap-1.5 disabled:opacity-60">
@@ -116,12 +122,13 @@ export default function EdgeCasesTab() {
           </div>
         </div>
         {fuzzRes && (
-          <div className="grid grid-cols-2 md:grid-cols-5 gap-2.5 text-xs font-mono">
+          <div className="grid grid-cols-2 md:grid-cols-6 gap-2.5 text-xs font-mono">
             <div className="surface-subtle rounded-xl p-3">Passed<br /><strong className="text-emerald-600 dark:text-emerald-400 text-base">{fuzzRes.passed}/{fuzzRes.total}</strong></div>
             <div className="surface-subtle rounded-xl p-3">Non-Mono<br /><strong className="text-base">{fuzzRes.non_monotonic}</strong></div>
             <div className="surface-subtle rounded-xl p-3">Avg Binary<br /><strong className="text-cyan-700 dark:text-cyan-400 text-base">{fuzzRes.avg_binary_calls}</strong></div>
             <div className="surface-subtle rounded-xl p-3">Avg Linear<br /><strong className="text-rose-600 dark:text-rose-400 text-base">{fuzzRes.avg_linear_calls}</strong></div>
             <div className="surface-subtle rounded-xl p-3">Reduction<br /><strong className="text-emerald-600 dark:text-emerald-400 text-base">{fuzzRes.check_reduction_pct}%</strong></div>
+            <div className="surface-subtle rounded-xl p-3">Elapsed<br /><strong className="text-indigo-500 dark:text-indigo-400 text-base">{fuzzMs != null ? `${fuzzMs.toFixed(0)} ms` : "–"}</strong></div>
           </div>
         )}
       </div>

@@ -2,7 +2,7 @@ import React, { useEffect, useState } from "react";
 import { BarChart3, Clock, Cpu, Download, Play, Zap } from "lucide-react";
 import { BarElement, CategoryScale, Chart as ChartJS, Legend, LinearScale, LineElement, LogarithmicScale, PointElement, Tooltip } from "chart.js";
 import { Bar, Line } from "react-chartjs-2";
-import { apiFetch } from "../api/client.js";
+import { apiFetch, csvSafe, downloadTextFile } from "../api/client.js";
 import { ErrorBanner, KpiCard } from "../components/Shared.jsx";
 
 ChartJS.register(BarElement, CategoryScale, LinearScale, LogarithmicScale, PointElement, LineElement, Tooltip, Legend);
@@ -17,6 +17,7 @@ export default function BenchmarksTab({ dark = true }) {
   const [miniHi, setMiniHi] = useState(100000);
   const [miniRes, setMiniRes] = useState(null);
   const [running, setRunning] = useState(false);
+  const [imgStatus, setImgStatus] = useState({});
   const [error, setError] = useState("");
 
   useEffect(() => {
@@ -43,12 +44,9 @@ export default function BenchmarksTab({ dark = true }) {
     if (!data) return;
     const hdr = "range_hi,target_k,binary_calls,theoretical_max,exp_calls,binary_avg_ms,linear_calls,check_speedup\n";
     const body = data.range_sweep
-      .map((r) => [r.range_hi, r.target_x_star, r.binary.calls, r.theoretical_max_binary, r.exponential.calls, r.binary.avg_ms, r.linear.true_calls_needed, r.check_speedup].join(","))
+      .map((r) => [r.range_hi, r.target_x_star, r.binary.calls, r.theoretical_max_binary, r.exponential.calls, r.binary.avg_ms, r.linear.true_calls_needed, r.check_speedup].map(csvSafe).join(","))
       .join("\n");
-    const a = document.createElement("a");
-    a.href = URL.createObjectURL(new Blob([hdr + body], { type: "text/csv" }));
-    a.download = "queuefit_benchmarks.csv";
-    a.click();
+    downloadTextFile("queuefit_benchmarks.csv", hdr + body, "text/csv");
   };
 
   const pos99 = data?.position_cases?.find((c) => c.case === "99%");
@@ -100,11 +98,12 @@ export default function BenchmarksTab({ dark = true }) {
           </div>
         </div>
         {viewMode === "chartjs" && callsChart ? (
-          <div className="max-h-72">
+          <div className="relative h-64">
             <Line
               data={callsChart}
               options={{
                 responsive: true,
+                maintainAspectRatio: false,
                 scales: {
                   y: { type: "logarithmic", grid: { color: gridColor }, ticks: { color: tickColor } },
                   x: { grid: { color: gridColor }, ticks: { color: tickColor } },
@@ -115,9 +114,27 @@ export default function BenchmarksTab({ dark = true }) {
           </div>
         ) : (
           <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
-            {["calls_vs_range.png", "time_vs_range.png", "position_invariance.png"].map((img) => (
-              <img key={img} src={`/api/benchmarks/charts/${img}`} alt={img} className="rounded-xl border border-[var(--border-color)] w-full" />
-            ))}
+            {["calls_vs_range.png", "time_vs_range.png", "position_invariance.png"].map((img) => {
+              const st = imgStatus[img];
+              return (
+                <div key={img} className="rounded-xl border border-[var(--border-color)] overflow-hidden surface-subtle">
+                  {st === "error" ? (
+                    <div className="h-44 flex items-center justify-center text-xs text-rose-500">Chart unavailable</div>
+                  ) : (
+                    <>
+                      {st !== "loaded" && <div className="h-44 flex items-center justify-center text-xs text-[var(--text-secondary)]">Loading chart…</div>}
+                      <img
+                        src={`/api/benchmarks/charts/${img}`}
+                        alt={img}
+                        onLoad={() => setImgStatus((m) => ({ ...m, [img]: "loaded" }))}
+                        onError={() => setImgStatus((m) => ({ ...m, [img]: "error" }))}
+                        className={`w-full ${st === "loaded" ? "" : "hidden"}`}
+                      />
+                    </>
+                  )}
+                </div>
+              );
+            })}
           </div>
         )}
       </div>
@@ -227,20 +244,23 @@ export default function BenchmarksTab({ dark = true }) {
           </div>
           <div className="card p-5 lg:col-span-5 space-y-2">
             <h3 className="text-sm font-bold">Solve Time by Job Count (ms)</h3>
-            <Bar
-              data={{
-                labels: data.item_sweep.map((r) => r.m_jobs.toLocaleString()),
-                datasets: [{ label: "Binary Avg ms", data: data.item_sweep.map((r) => r.binary.avg_ms), backgroundColor: "#22d3ee", borderRadius: 6 }],
-              }}
-              options={{
-                responsive: true,
-                scales: {
-                  y: { beginAtZero: true, grid: { color: gridColor }, ticks: { color: tickColor } },
-                  x: { grid: { display: false }, ticks: { color: tickColor } },
-                },
-                plugins: { legend: { display: false } },
-              }}
-            />
+            <div className="relative h-56">
+              <Bar
+                data={{
+                  labels: data.item_sweep.map((r) => r.m_jobs.toLocaleString()),
+                  datasets: [{ label: "Binary Avg ms", data: data.item_sweep.map((r) => r.binary.avg_ms), backgroundColor: "#22d3ee", borderRadius: 6 }],
+                }}
+                options={{
+                  responsive: true,
+                  maintainAspectRatio: false,
+                  scales: {
+                    y: { beginAtZero: true, grid: { color: gridColor }, ticks: { color: tickColor } },
+                    x: { grid: { display: false }, ticks: { color: tickColor } },
+                  },
+                  plugins: { legend: { display: false } },
+                }}
+              />
+            </div>
           </div>
         </div>
       )}
@@ -274,6 +294,9 @@ export default function BenchmarksTab({ dark = true }) {
             <div className="text-2xl font-bold text-rose-500 mt-0.5">{linAvg.toLocaleString()} checks</div>
             <div className="text-[10px] text-[var(--text-secondary)]">{Math.round(linAvg / binUpperBound).toLocaleString()}× more evaluations</div>
           </div>
+        </div>
+        <div className="surface-subtle rounded-xl px-3.5 py-2 text-[11px] text-[var(--text-secondary)]">
+          <strong>Auxiliary Memory Contrast:</strong> QueueFit maintains a min-heap scaling as <strong>O(K)</strong> active workers, while Manifest Capacity (<strong>ThresholdFit</strong>) and Corridor Spacing (<strong>CorridorFit</strong>) use <strong>O(1)</strong> aux space.
         </div>
       </div>
 

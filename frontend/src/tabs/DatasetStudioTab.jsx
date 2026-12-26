@@ -1,8 +1,10 @@
 import React, { useMemo, useState } from "react";
-import { AlertTriangle, BookmarkPlus, CheckCircle2, Eye, Pencil, Plus, RefreshCw, Trash2, Upload } from "lucide-react";
-import { apiFetch } from "../api/client.js";
+import { AlertTriangle, BookmarkPlus, CheckCircle2, Download, Eye, Pencil, Plus, RefreshCw, Search, Trash2, Upload } from "lucide-react";
+import { apiFetch, downloadTextFile } from "../api/client.js";
 import { ErrorBanner } from "../components/Shared.jsx";
 import { detectDurationAnomalies } from "../utils/anomaly.js";
+
+const SAMPLE_QUEUE_CSV = `label,duration\nauth-tests,25\nasset-build,40\ndb-migrate,15\nml-eval,50\nsmoke-suite,30\n`;
 
 export default function DatasetStudioTab({ workloads, onRefreshWorkloads, onOpenWorkload }) {
   const [editingId, setEditingId] = useState(null);
@@ -18,8 +20,20 @@ export default function DatasetStudioTab({ workloads, onRefreshWorkloads, onOpen
   const [genDeadline, setGenDeadline] = useState(120);
   const [genTarget, setGenTarget] = useState("");
   const [preview, setPreview] = useState(null);
+  const [search, setSearch] = useState("");
   const [error, setError] = useState("");
   const [msg, setMsg] = useState("");
+
+  const filteredWorkloads = useMemo(() => {
+    const q = search.trim().toLowerCase();
+    if (!q) return workloads;
+    return workloads.filter(
+      (w) =>
+        w.name?.toLowerCase().includes(q) ||
+        w.category?.toLowerCase().includes(q) ||
+        w.workload_id?.toLowerCase().includes(q)
+    );
+  }, [workloads, search]);
 
   const handleSaveManual = async (e) => {
     e.preventDefault();
@@ -160,7 +174,10 @@ export default function DatasetStudioTab({ workloads, onRefreshWorkloads, onOpen
             </h2>
             <p className="text-xs text-[var(--text-secondary)]">Create reusable presets that appear instantly on the Optimizer tab.</p>
           </div>
-          <div className="flex gap-2">
+          <div className="flex flex-wrap gap-2">
+            <button type="button" onClick={() => downloadTextFile("sample_queue.csv", SAMPLE_QUEUE_CSV, "text/csv")} className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl surface-subtle border border-[var(--border-color)] text-xs font-semibold">
+              <Download size={13} /> Sample CSV
+            </button>
             <label className="cursor-pointer inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl surface-subtle border border-[var(--border-color)] text-xs font-semibold">
               <Upload size={13} /> Upload CSV / JSON
               <input type="file" accept=".csv,.json,.txt" onChange={handleUpload} className="hidden" />
@@ -171,19 +188,39 @@ export default function DatasetStudioTab({ workloads, onRefreshWorkloads, onOpen
           </div>
         </div>
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 text-xs">
-          <input value={name} onChange={(e) => setName(e.target.value)} placeholder="Preset Name (e.g. Weekend ETL)" className="qf-input px-3 py-2" required />
-          <input value={category} onChange={(e) => setCategory(e.target.value)} placeholder="Category (e.g. DevOps)" className="qf-input px-3 py-2" />
-          <input type="number" min="1" value={deadline} onChange={(e) => setDeadline(e.target.value)} placeholder="Deadline T" className="qf-input px-3 py-2 font-mono" />
-          <select value={unit} onChange={(e) => setUnit(e.target.value)} className="qf-input px-3 py-2">
-            <option value="min">Minutes (min)</option>
-            <option value="sec">Seconds (sec)</option>
-            <option value="hr">Hours (hr)</option>
-          </select>
-          <input value={durationsText} onChange={(e) => setDurationsText(e.target.value)} placeholder="Durations: 25, 40, 15, 50..." className="qf-input px-3 py-2 font-mono sm:col-span-2" />
-          <input value={labelsText} onChange={(e) => setLabelsText(e.target.value)} placeholder="Optional Labels (comma-separated)" className="qf-input px-3 py-2" />
-          <button type="submit" className="qf-gradient text-white rounded-xl px-4 py-2 font-bold inline-flex items-center justify-center gap-1.5">
-            <Plus size={14} /> {editingId ? "Update Preset" : "Save Preset"}
-          </button>
+          <label className="space-y-1">
+            <span className="font-semibold text-[var(--text-secondary)]">Preset Name</span>
+            <input value={name} onChange={(e) => setName(e.target.value)} placeholder="e.g. Weekend ETL" className="w-full qf-input px-3 py-2" required />
+          </label>
+          <label className="space-y-1">
+            <span className="font-semibold text-[var(--text-secondary)]">Category</span>
+            <input value={category} onChange={(e) => setCategory(e.target.value)} placeholder="e.g. DevOps" className="w-full qf-input px-3 py-2" />
+          </label>
+          <label className="space-y-1">
+            <span className="font-semibold text-[var(--text-secondary)]">Deadline (T)</span>
+            <input type="number" min="1" value={deadline} onChange={(e) => setDeadline(e.target.value)} className="w-full qf-input px-3 py-2 font-mono" />
+          </label>
+          <label className="space-y-1">
+            <span className="font-semibold text-[var(--text-secondary)]">Time Unit</span>
+            <select value={unit} onChange={(e) => setUnit(e.target.value)} className="w-full qf-input px-3 py-2">
+              <option value="min">Minutes (min)</option>
+              <option value="sec">Seconds (sec)</option>
+              <option value="hr">Hours (hr)</option>
+            </select>
+          </label>
+          <label className="space-y-1 sm:col-span-2">
+            <span className="font-semibold text-[var(--text-secondary)]">Job Durations (integers)</span>
+            <input value={durationsText} onChange={(e) => setDurationsText(e.target.value)} placeholder="25, 40, 15, 50..." className="w-full qf-input px-3 py-2 font-mono" />
+          </label>
+          <label className="space-y-1">
+            <span className="font-semibold text-[var(--text-secondary)]">Job Labels (optional)</span>
+            <input value={labelsText} onChange={(e) => setLabelsText(e.target.value)} placeholder="build, test, deploy" className="w-full qf-input px-3 py-2" />
+          </label>
+          <div className="flex items-end">
+            <button type="submit" className="w-full qf-gradient text-white rounded-xl px-4 py-2 font-bold inline-flex items-center justify-center gap-1.5">
+              <Plus size={14} /> {editingId ? "Update Preset" : "Save Preset"}
+            </button>
+          </div>
         </div>
         {editingId && (
           <div className="text-[11px] text-cyan-600 dark:text-cyan-300 flex items-center gap-2">
@@ -197,32 +234,56 @@ export default function DatasetStudioTab({ workloads, onRefreshWorkloads, onOpen
       <div className="card p-5 space-y-3">
         <h3 className="text-sm font-bold">Synthetic Queue Generator</h3>
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-6 gap-3 text-xs">
-          <input value={genName} onChange={(e) => setGenName(e.target.value)} className="qf-input px-3 py-2 lg:col-span-2" />
-          <input type="number" min="5" max="50000" value={genJobs} onChange={(e) => setGenJobs(e.target.value)} className="qf-input px-3 py-2 font-mono" placeholder="M jobs" />
-          <select value={genDist} onChange={(e) => setGenDist(e.target.value)} className="qf-input px-3 py-2">
-            <option value="uniform">Uniform</option>
-            <option value="skewed">Skewed (outliers)</option>
-            <option value="bimodal">Bimodal</option>
-            <option value="equal">Equal</option>
-            <option value="exact_target">Exact Target K*</option>
-          </select>
-          <input
-            type="number"
-            min="1"
-            value={genDist === "exact_target" ? genTarget : genDeadline}
-            onChange={(e) => (genDist === "exact_target" ? setGenTarget(e.target.value) : setGenDeadline(e.target.value))}
-            placeholder={genDist === "exact_target" ? "Target K*" : "Deadline T"}
-            className="qf-input px-3 py-2 font-mono"
-          />
-          <button type="button" onClick={handleGenerate} className="qf-gradient text-white rounded-xl px-3 py-2 font-bold">Generate</button>
+          <label className="space-y-1 lg:col-span-2">
+            <span className="font-semibold text-[var(--text-secondary)]">Queue Name</span>
+            <input value={genName} onChange={(e) => setGenName(e.target.value)} className="w-full qf-input px-3 py-2" />
+          </label>
+          <label className="space-y-1">
+            <span className="font-semibold text-[var(--text-secondary)]">Jobs (M)</span>
+            <input type="number" min="5" max="50000" value={genJobs} onChange={(e) => setGenJobs(e.target.value)} className="w-full qf-input px-3 py-2 font-mono" />
+          </label>
+          <label className="space-y-1">
+            <span className="font-semibold text-[var(--text-secondary)]">Distribution</span>
+            <select value={genDist} onChange={(e) => setGenDist(e.target.value)} className="w-full qf-input px-3 py-2">
+              <option value="uniform">Uniform</option>
+              <option value="skewed">Skewed (outliers)</option>
+              <option value="bimodal">Bimodal</option>
+              <option value="equal">Equal</option>
+              <option value="exact_target">Exact Target K*</option>
+            </select>
+          </label>
+          <label className="space-y-1">
+            <span className="font-semibold text-[var(--text-secondary)]">{genDist === "exact_target" ? "Target K*" : "Deadline (T)"}</span>
+            <input
+              type="number"
+              min="1"
+              value={genDist === "exact_target" ? genTarget : genDeadline}
+              onChange={(e) => (genDist === "exact_target" ? setGenTarget(e.target.value) : setGenDeadline(e.target.value))}
+              className="w-full qf-input px-3 py-2 font-mono"
+            />
+          </label>
+          <div className="flex items-end">
+            <button type="button" onClick={handleGenerate} className="w-full qf-gradient text-white rounded-xl px-3 py-2 font-bold">Generate</button>
+          </div>
         </div>
       </div>
 
       {/* Saved Presets Grid */}
       <div className="card p-5 space-y-3">
-        <h3 className="text-sm font-bold">Saved Queues &amp; Presets ({workloads.length})</h3>
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <h3 className="text-sm font-bold">Saved Queues &amp; Presets ({filteredWorkloads.length})</h3>
+          <div className="relative">
+            <Search size={13} className="absolute left-3 top-1/2 -translate-y-1/2 text-[var(--text-secondary)]" />
+            <input
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+              placeholder="Search queues…"
+              className="qf-input pl-8 pr-3 py-1.5 text-xs w-52"
+            />
+          </div>
+        </div>
         <div className="grid grid-cols-1 md:grid-cols-2 gap-2.5 text-xs">
-          {workloads.map((w) => (
+          {filteredWorkloads.map((w) => (
             <div key={w.workload_id} className="surface-subtle rounded-xl p-3 flex items-center justify-between gap-2">
               <button type="button" onClick={() => onOpenWorkload(w.workload_id)} className="text-left min-w-0 flex-1 hover:opacity-80">
                 <div className="font-bold truncate">{w.name}</div>
@@ -230,13 +291,13 @@ export default function DatasetStudioTab({ workloads, onRefreshWorkloads, onOpen
                   {w.job_count.toLocaleString()} jobs · T={w.deadline} {w.unit || "min"} · max={w.max_job} · {w.category}
                 </div>
               </button>
-              <button type="button" onClick={() => handleEdit(w)} className="p-1.5 text-indigo-400 hover:bg-indigo-500/10 rounded-lg" title="Edit / Tweak Preset">
+              <button type="button" onClick={() => handleEdit(w)} aria-label={`Edit ${w.name}`} className="p-1.5 text-indigo-400 hover:bg-indigo-500/10 rounded-lg" title="Edit / Tweak Preset">
                 <Pencil size={14} />
               </button>
-              <button type="button" onClick={() => handlePreview(w)} className="p-1.5 text-cyan-400 hover:bg-cyan-500/10 rounded-lg" title="Preview & Anomaly Check">
+              <button type="button" onClick={() => handlePreview(w)} aria-label={`Preview ${w.name}`} className="p-1.5 text-cyan-400 hover:bg-cyan-500/10 rounded-lg" title="Preview & Anomaly Check">
                 <Eye size={14} />
               </button>
-              <button type="button" onClick={() => handleDelete(w.workload_id)} className="p-1.5 text-[var(--text-secondary)] hover:text-rose-400 rounded-lg" title="Delete">
+              <button type="button" onClick={() => handleDelete(w.workload_id)} aria-label={`Delete ${w.name}`} className="p-1.5 text-[var(--text-secondary)] hover:text-rose-400 rounded-lg" title="Delete">
                 <Trash2 size={14} />
               </button>
             </div>

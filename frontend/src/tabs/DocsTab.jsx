@@ -63,6 +63,14 @@ export default function DocsTab() {
     try {
       const opts = { method: ep.method, headers: {} };
       if (ep.method === "POST" && reqBody.trim()) {
+        try {
+          JSON.parse(reqBody);
+        } catch (parseErr) {
+          setRespMeta({ status: "JSON Error", ok: false, ms: 0, serverTiming: "" });
+          setRespText(`Invalid JSON body: ${parseErr.message}`);
+          setSending(false);
+          return;
+        }
         opts.headers["Content-Type"] = "application/json";
         opts.body = reqBody;
       }
@@ -128,10 +136,10 @@ export default function DocsTab() {
           </p>
         </div>
         <div className="card p-5 space-y-2">
-          <h3 className="font-bold text-sm text-violet-600 dark:text-violet-400">4. Min vs Max Binary Search Loop</h3>
+          <h3 className="font-bold text-sm text-violet-600 dark:text-violet-400">4. Min vs Max Binary Search Loop (Trifecta)</h3>
           <p className="text-[var(--text-secondary)] leading-relaxed">
-            <strong>Minimum True (Option 2):</strong> <code>mid = floor((lo + hi)/2)</code>; <code>hi = mid</code> on <code>True</code>, <code>lo = mid + 1</code> on <code>False</code>.<br />
-            <strong>Maximum True (Option 3):</strong> <code>mid = ceil((lo + hi)/2)</code>; <code>lo = mid</code> on <code>True</code>, <code>hi = mid − 1</code> on <code>False</code>.
+            <strong>Minimum True (QueueFit &amp; <a href="https://thresholdfit.vercel.app" target="_blank" rel="noreferrer" className="underline text-indigo-500">ThresholdFit</a>):</strong> <code>mid = floor((lo + hi)/2)</code>; <code>hi = mid</code> on <code>True</code>, <code>lo = mid + 1</code> on <code>False</code>.<br />
+            <strong>Maximum True (CorridorFit):</strong> <code>mid = ceil((lo + hi)/2)</code>; <code>lo = mid</code> on <code>True</code>, <code>hi = mid − 1</code> on <code>False</code>.
           </p>
         </div>
       </div>

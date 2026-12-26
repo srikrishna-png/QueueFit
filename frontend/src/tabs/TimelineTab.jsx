@@ -2,6 +2,7 @@ import React, { useEffect, useMemo, useState } from "react";
 import { CategoryScale, Chart as ChartJS, Legend, LinearScale, LineElement, PointElement, Tooltip } from "chart.js";
 import { Line } from "react-chartjs-2";
 import { CheckCircle2, Download, Sliders, XCircle } from "lucide-react";
+import { csvSafe, downloadTextFile } from "../api/client.js";
 import { DonutRing } from "../components/DonutRing.jsx";
 import { GanttTimeline } from "../components/GanttTimeline.jsx";
 import { simulateWorkerPoolJS } from "../utils/workerSim.js";
@@ -44,12 +45,13 @@ export default function TimelineTab({ lastResult, dark = true }) {
     if (!sim?.schedule?.length) return;
     const hdr = "worker,job_index,job_label,start,duration,finish,status\n";
     const rows = sim.schedule
-      .map((s) => [s.worker + 1, s.job_index + 1, `"${String(s.label).replaceAll('"', '""')}"`, s.start, s.duration, s.finish, s.missed_deadline ? "MISSED" : "OK"].join(","))
+      .map((s) =>
+        [s.worker + 1, s.job_index + 1, s.label, s.start, s.duration, s.finish, s.missed_deadline ? "MISSED" : "OK"]
+          .map(csvSafe)
+          .join(",")
+      )
       .join("\n");
-    const a = document.createElement("a");
-    a.href = URL.createObjectURL(new Blob([hdr + rows], { type: "text/csv" }));
-    a.download = "queuefit_worker_schedule.csv";
-    a.click();
+    downloadTextFile("queuefit_worker_schedule.csv", hdr + rows, "text/csv");
   };
 
   const tickColor = dark ? "#94a3b8" : "#475569";
@@ -145,7 +147,7 @@ export default function TimelineTab({ lastResult, dark = true }) {
         </div>
 
         <div className="card p-5 lg:col-span-4 flex flex-col items-center justify-center gap-2">
-          <DonutRing pct={sim?.utilizationPct ?? 0} label="Utilization" sub={`Slack: ${sim?.slack ?? 0}`} size={136} />
+          <DonutRing pct={sim?.utilizationPct ?? 0} feasible={!!sim?.feasible} label="Utilization" sub={`Slack: ${sim?.slack ?? 0}`} size={136} />
           <div className="text-[11px] font-mono text-[var(--text-secondary)]">
             Makespan {sim?.makespan ?? 0} / {simDeadline}
           </div>
@@ -175,11 +177,12 @@ export default function TimelineTab({ lastResult, dark = true }) {
               Shows how minimum required workers drop as you relax deadline <code>T</code>, compared against naive <code>ceil(sum / T)</code>.
             </p>
           </div>
-          <div className="max-h-72">
+          <div className="relative h-64">
             <Line
               data={sensChart}
               options={{
                 responsive: true,
+                maintainAspectRatio: false,
                 scales: {
                   y: { beginAtZero: true, grid: { color: gridColor }, ticks: { color: tickColor, precision: 0 } },
                   x: { grid: { color: gridColor }, ticks: { color: tickColor } },

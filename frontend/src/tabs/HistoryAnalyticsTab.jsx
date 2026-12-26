@@ -148,30 +148,37 @@ export default function HistoryAnalyticsTab({ onReplayRun, dark = true }) {
       <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
         <div className="card p-5 space-y-2">
           <h3 className="text-sm font-bold">Outcome Distribution</h3>
-          <div className="max-w-[240px] mx-auto">
-            <Doughnut data={donutData} options={{ plugins: { legend: { position: "bottom", labels: { color: legendColor } } } }} />
+          <div className="relative h-56 flex items-center justify-center">
+            {Object.keys(outcomes).length > 0 ? (
+              <Doughnut data={donutData} options={{ responsive: true, maintainAspectRatio: false, plugins: { legend: { position: "bottom", labels: { color: legendColor } } } }} />
+            ) : (
+              <div className="text-xs text-[var(--text-secondary)]">No runs yet.</div>
+            )}
           </div>
         </div>
         <div className="card p-5 space-y-2">
           <h3 className="text-sm font-bold">Queue Size Buckets</h3>
-          <Bar
-            data={barData}
-            options={{
-              responsive: true,
-              scales: {
-                y: { beginAtZero: true, ticks: { color: tickColor, precision: 0 }, grid: { color: gridColor } },
-                x: { ticks: { color: tickColor }, grid: { display: false } },
-              },
-              plugins: { legend: { display: false } },
-            }}
-          />
+          <div className="relative h-56">
+            <Bar
+              data={barData}
+              options={{
+                responsive: true,
+                maintainAspectRatio: false,
+                scales: {
+                  y: { beginAtZero: true, ticks: { color: tickColor, precision: 0 }, grid: { color: gridColor } },
+                  x: { ticks: { color: tickColor }, grid: { display: false } },
+                },
+                plugins: { legend: { display: false } },
+              }}
+            />
+          </div>
         </div>
       </div>
 
       {/* Audit Log + Replay + Exports */}
       <div className="card p-5 overflow-x-auto space-y-2.5">
         <h3 className="text-sm font-bold">Saved Runs Audit Log</h3>
-        <table className="w-full text-xs min-w-[540px]">
+        <table className="w-full text-xs min-w-[640px]">
           <thead>
             <tr className="text-left text-[10px] uppercase text-[var(--text-secondary)] border-b border-[var(--border-color)]">
               <th className="py-2 pr-2">Queue</th>
@@ -180,6 +187,8 @@ export default function HistoryAnalyticsTab({ onReplayRun, dark = true }) {
               <th className="py-2 px-1.5 text-right">K*</th>
               <th className="py-2 px-1.5 text-right">Checks</th>
               <th className="py-2 px-1.5 text-right">ms</th>
+              <th className="py-2 px-1.5 text-right">p95</th>
+              <th className="py-2 px-1.5 text-right">Solves/s</th>
               <th className="py-2 px-1.5 text-right">KB</th>
               <th className="py-2 pl-1.5 text-right no-print">Actions</th>
             </tr>
@@ -193,9 +202,11 @@ export default function HistoryAnalyticsTab({ onReplayRun, dark = true }) {
                 <td className="py-2 px-1.5 text-right font-mono">{r.optimal_workers ?? "INF"}</td>
                 <td className="py-2 px-1.5 text-right font-mono">{r.feasible_calls}</td>
                 <td className="py-2 px-1.5 text-right font-mono">{r.total_solve_ms}</td>
+                <td className="py-2 px-1.5 text-right font-mono">{r.p95_check_ms != null ? Number(r.p95_check_ms).toFixed(4) : "–"}</td>
+                <td className="py-2 px-1.5 text-right font-mono">{r.solves_per_sec ?? "–"}</td>
                 <td className="py-2 px-1.5 text-right font-mono">{r.peak_mem_kb != null ? Number(r.peak_mem_kb).toFixed(2) : "–"}</td>
                 <td className="py-2 pl-1.5 text-right whitespace-nowrap no-print space-x-1">
-                  <button type="button" onClick={() => handleReplay(r.run_id)} className="inline-flex items-center gap-1 px-2 py-1 rounded bg-cyan-500/15 text-cyan-700 dark:text-cyan-400 font-semibold" title="Replay in Algorithm Trace">
+                  <button type="button" onClick={() => handleReplay(r.run_id)} aria-label={`Replay ${r.name}`} className="inline-flex items-center gap-1 px-2 py-1 rounded bg-cyan-500/15 text-cyan-700 dark:text-cyan-400 font-semibold" title="Replay in Algorithm Trace">
                     <Play size={11} /> Replay
                   </button>
                   <a href={`/api/runs/${r.run_id}/export?format=json`} className="inline-flex items-center px-1.5 py-1 rounded surface-subtle text-[var(--text-secondary)]" title="Download JSON">
@@ -204,14 +215,14 @@ export default function HistoryAnalyticsTab({ onReplayRun, dark = true }) {
                   <a href={`/api/runs/${r.run_id}/export?format=csv`} className="inline-flex items-center px-1.5 py-1 rounded surface-subtle text-[var(--text-secondary)]" title="Download CSV Trace">
                     CSV
                   </a>
-                  <button type="button" onClick={() => handleDelete(r.run_id)} className="inline-flex items-center p-1 text-[var(--text-secondary)] hover:text-rose-500" title="Delete">
+                  <button type="button" onClick={() => handleDelete(r.run_id)} aria-label={`Delete ${r.name}`} className="inline-flex items-center p-1 text-[var(--text-secondary)] hover:text-rose-500" title="Delete">
                     <Trash2 size={12} />
                   </button>
                 </td>
               </tr>
             ))}
             {!(data?.runs || []).length && (
-              <tr><td colSpan={8} className="py-4 text-center text-[var(--text-secondary)]">No matching runs.</td></tr>
+              <tr><td colSpan={10} className="py-4 text-center text-[var(--text-secondary)]">No matching runs.</td></tr>
             )}
           </tbody>
         </table>
